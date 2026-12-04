@@ -1,5 +1,10 @@
 # SNITCH · Board to finished
 
+> **2026-09-24 follow-up:** The Rust report-truth findings and Ken's request to
+> integrate SNITCH's file tools into ORA are tracked in
+> [the new work-order board](2026-09-24-snitch-truth-ora/README.md). The completion
+> statement below is historical and does not close those new work orders.
+
 > **SUPERSEDED IN PART, 2026-08-30.** Ken: *"This needs to be built in Rust, period."* The Python
 > was the wrong language for this machine and nobody, including this board, had said so. Everything
 > below that concerned the Python package is now history: the tool is Rust, at the root of the
