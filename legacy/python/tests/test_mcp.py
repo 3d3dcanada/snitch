@@ -272,10 +272,12 @@ def test_nothing_but_protocol_ever_reaches_stdout(tmp_path):
         params = StdioServerParameters(command=sys.executable, args=["-m", "snitch.mcp"])
         # A real file, because the transport hands this straight to subprocess as a descriptor.
         with open(log_path, "w+", encoding="utf-8") as errors:
-            async with stdio_client(params, errlog=errors) as (read, write):
-                async with ClientSession(read, write) as session:
-                    await session.initialize()
-                    await work(session)
+            async with (
+                stdio_client(params, errlog=errors) as (read, write),
+                ClientSession(read, write) as session,
+            ):
+                await session.initialize()
+                await work(session)
 
     asyncio.run(asyncio.wait_for(session_capturing_stderr(), timeout=60))
     captured["stderr"] = log_path.read_text(encoding="utf-8")

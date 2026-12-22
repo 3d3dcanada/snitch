@@ -66,7 +66,9 @@ jobs:
           "$BIN/no-comment" --version
           "$BIN/credit" --version
           "$BIN/snitch-mcp" --version
-          "$BIN/snitch" --platforms | grep -q "researched"
+          # Not `grep -q`: it stops reading at the first match, snitch then ends on SIGPIPE like any
+          # Unix command, and pipefail reports that as a failure (seen on macOS).
+          "$BIN/snitch" --platforms | grep "researched" > /dev/null
           # A file with a location in it has to say so, and the strip has to prove the pixels held.
           "$BIN/snitch" --json --platforms > /dev/null
           echo "binaries answer"
