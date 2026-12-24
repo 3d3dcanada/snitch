@@ -32,7 +32,9 @@ pub(super) fn read(ctx: &mut Ctx, area: &mut Area) -> Result<(), String> {
                 if head[9] & 0x80 != 0 {
                     p += 3 << ((head[9] & 7) + 1);
                 }
-                let (_, end) = blocks(data, p + 1).ok_or(CUT)?;
+                let (codes, end) = blocks(data, p + 1).ok_or(CUT)?;
+                let side = |i: usize| usize::from(head[i]) | usize::from(head[i + 1]) << 8;
+                follow(data[p], side(5) * side(7), &codes)?;
                 hash.update(&data[at..end]);
                 area.known(at, end);
                 frames += 1;
@@ -76,6 +78,70 @@ pub(super) fn read(ctx: &mut Ctx, area: &mut Area) -> Result<(), String> {
         } else {
             area.known(at, data.len());
         }
+    }
+    Ok(())
+}
+
+/// Follow the compressed data of one frame code by code, without keeping any pixel. Every byte has
+/// to belong to the frame, or it may be something else that stands there.
+fn follow(least: u8, pixels: usize, data: &[u8]) -> Result<(), String> {
+    const DAMAGED: &str = "the picture data of the GIF is damaged";
+    if !(1..=11).contains(&least) {
+        return Err(DAMAGED.into());
+    }
+    let (clear, stop) = (1usize << least, (1usize << least) + 1);
+    // How many pixels each code stands for.
+    let mut long = vec![1usize; 4096];
+    let (mut next, mut size) = (stop + 1, u32::from(least) + 1);
+    let mut before: Option<usize> = None;
+    let (mut hold, mut count, mut done) = (0u32, 0u32, 0usize);
+    let mut bytes = data.iter();
+    loop {
+        while count < size {
+            let Some(b) = bytes.next() else {
+                // Some programs leave the stop code out.
+                return if done == pixels {
+                    Ok(())
+                } else {
+                    Err(DAMAGED.into())
+                };
+            };
+            hold |= u32::from(*b) << count;
+            count += 8;
+        }
+        let code = (hold & ((1 << size) - 1)) as usize;
+        hold >>= size;
+        count -= size;
+        if code == stop {
+            break;
+        }
+        if code == clear {
+            (next, size, before) = (stop + 1, u32::from(least) + 1, None);
+            continue;
+        }
+        let run = match before {
+            _ if code < next && (code < clear || before.is_some()) => long[code],
+            Some(b) if code == next => long[b] + 1,
+            _ => return Err(DAMAGED.into()),
+        };
+        done += run;
+        if done > pixels {
+            return Err("the GIF holds more picture data than it shows".into());
+        }
+        if let Some(b) = before.filter(|_| next < 4096) {
+            long[next] = long[b] + 1;
+            next += 1;
+        }
+        if next == 1 << size && size < 12 {
+            size += 1;
+        }
+        before = Some(code);
+    }
+    let left = bytes.filter(|b| **b != 0).count();
+    if left > 0 {
+        return Err(format!(
+            "{left} bytes in the picture data that belong to no part of the picture"
+        ));
     }
     Ok(())
 }

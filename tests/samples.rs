@@ -287,3 +287,57 @@ fn files_that_exiftool_wrote_are_read_and_cleaned_too() {
         assert!(look(&clean).findings.is_empty(), "{name}");
     }
 }
+
+/// Bytes that belong to no block of the picture must never pass as picture data.
+#[test]
+fn words_between_the_picture_data_and_its_end_are_not_called_clean() {
+    for name in ["photo.jpg", "ultra-hdr.jpg"] {
+        let whole = clean(sample(name), &Options::default()).expect(name);
+        let end = whole.windows(2).position(|w| w == [0xFF, 0xD9]).unwrap();
+        let mut with = whole.clone();
+        with.splice(end..end, b"written by Sample Person".iter().copied());
+        assert!(!look(&with).unread.is_empty(), "{name}");
+        assert!(
+            clean(with.clone(), &Options::default()).is_err() || {
+                let out = clean(with, &Options::default()).unwrap();
+                prove(&look(&whole), &look(&out), &Options::default()).is_err()
+            }
+        );
+        // Cut short, the same picture has data for fewer blocks than it says.
+        let mut short = whole.clone();
+        short.drain(end - 40..end);
+        assert!(!look(&short).unread.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn words_in_the_picture_data_of_a_gif_are_not_called_clean() {
+    let whole = clean(sample("moving.gif"), &Options::default()).unwrap();
+    // The empty block that ends the last frame, and then the end of the file.
+    let end = whole.len() - 2;
+    assert_eq!(whole[end..], [0, 0x3B]);
+    let words = b"written by Sample Person";
+    let mut with = whole.clone();
+    with.splice(end..end, [words.len() as u8].into_iter().chain(*words));
+    assert_eq!(look(&with).verdict(), Verdict::NotChecked);
+}
+
+#[test]
+fn a_doctype_cannot_hold_a_name() {
+    let drawing = |top: &str| format!("{top}\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    for top in [
+        "<!DOCTYPE svg [ <!-- by Sample Person --> ]>",
+        "<!DOCTYPE svg PUBLIC \"-//Sample Person//EN\" \"a.dtd\">",
+        "<?xml version=\"1.0\" by=\"Sample Person\"?>",
+    ] {
+        let file = drawing(top).into_bytes();
+        assert_eq!(look(&file).verdict(), Verdict::Found, "{top}");
+        let out = clean(file, &Options::default()).expect(top);
+        assert_eq!(look(&out).verdict(), Verdict::Clean, "{top}");
+        assert!(!holds(&out, b"Sample Person"), "{top}");
+    }
+    // Not a declaration that XML knows, so nothing here is understood.
+    let file = drawing("<!p- by Sample Person -->").into_bytes();
+    assert_eq!(look(&file).verdict(), Verdict::NotChecked);
+    assert!(clean(file, &Options::default()).is_err());
+}

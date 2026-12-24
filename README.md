@@ -275,8 +275,10 @@ metadata, and the prompt beside it can be private, so both go with the rest. The
 when that happened. Say it yourself where you post, or keep the label with `--keep-ai-label`
 (JPEG, PNG, WebP).
 
-**It does not look at the picture.** A street sign, a face or a reflection stays. So does text that
-somebody hid inside the compressed picture data itself.
+**It does not look at the picture.** A street sign, a face or a reflection stays. So can text that
+somebody hid inside the picture data itself. In JPEG, PNG and GIF the compressed data is followed to
+its end, so bytes that belong to no part of the picture are noticed. In the other formats that data
+is only checked from the outside.
 
 **A self-signed credential does not prove who signed it.** The certificate made on first use gives a
 readable, tamper-evident development credential. It is not on the C2PA trust list and is not a
@@ -354,12 +356,12 @@ View raw config.
 
 | | |
 | --- | --- |
-| Source | 14,437 lines, 2,815 more in tests |
-| Tests | 116 |
+| Source | 15,197 lines, 2,872 more in tests |
+| Tests | 121 |
 | Direct dependencies | **7** |
 | Whole dependency tree, on Linux | 45 crates |
 | `async` / `tokio` anywhere in the tree | **0** |
-| All four binaries, Linux | **5.6 MB** |
+| All four binaries, Linux | **5.8 MB** |
 | `snitch-mcp` resident, idle | **2.6 MB** |
 
 There is no async runtime, no web framework and no CLI framework. The reader and the cleaner are two

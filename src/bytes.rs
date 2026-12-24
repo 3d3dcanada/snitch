@@ -119,6 +119,39 @@ pub fn base64_decode(text: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Does a text hold a place on the map: a word for it, or two numbers next to each other that read
+/// like latitude and longitude, with four digits behind the point?
+pub fn tells_a_place(text: &[u8]) -> bool {
+    let lower = text.to_ascii_lowercase();
+    if [&b"gps"[..], b"latitude", b"longitude"]
+        .iter()
+        .any(|w| contains(&lower, w))
+    {
+        return true;
+    }
+    let degrees = |word: &[u8]| -> Option<f64> {
+        let point = word.iter().position(|b| *b == b'.')?;
+        let digits = word[point + 1..].iter().filter(|b| b.is_ascii_digit());
+        (digits.count() >= 4)
+            .then(|| std::str::from_utf8(word).ok()?.parse().ok())
+            .flatten()
+    };
+    let mut before: Option<f64> = None;
+    for word in lower
+        .split(|b| !(b.is_ascii_digit() || b"+-.".contains(b)))
+        .filter(|w| !w.is_empty())
+    {
+        let now = degrees(word);
+        if let (Some(a), Some(b)) = (before, now) {
+            if a.abs() <= 90.0 && b.abs() <= 180.0 {
+                return true;
+            }
+        }
+        before = now;
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,5 +171,26 @@ mod tests {
         assert_eq!(be32(&[1, 2, 3], 0), None);
         assert_eq!(slice(&[1, 2, 3], usize::MAX, 2), None);
         assert_eq!(le16(&[1, 2], 0), Some(0x0201));
+    }
+
+    #[test]
+    fn a_route_is_known_with_and_without_the_word_for_it() {
+        for text in [
+            "GPS (48.8584, 2.2945, 35)",
+            "[latitude: 1]",
+            "48.8584,2.2945",
+            "at -33.856784 +151.215297",
+        ] {
+            assert!(tells_a_place(text.as_bytes()), "{text}");
+        }
+        for text in [
+            "Good morning",
+            "3.1415",
+            "99.1234 5.1234",
+            "00:00:01.0000 1",
+            "1.5 2.5",
+        ] {
+            assert!(!tells_a_place(text.as_bytes()), "{text}");
+        }
     }
 }

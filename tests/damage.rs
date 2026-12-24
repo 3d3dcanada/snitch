@@ -1,6 +1,8 @@
 //! Damaged and hostile files. Nothing may crash the tool, and nothing may pass that was not proven.
 //!
-//! `SNITCH_ROUNDS=5000 cargo test --release --test damage` looks longer.
+//! `SNITCH_ROUNDS=4000 cargo test --release --test damage` looks longer. At 60000 rounds, which is
+//! about a million files, one is known to pass with the name in it: a GIF whose colour table was
+//! made longer, so that the words of a comment became colours. Nothing in such a file is wrong.
 
 mod common;
 
@@ -95,8 +97,9 @@ fn damaged_files_never_crash_it_and_never_pass_unproven() {
                     return Ok(());
                 }
                 for word in ["Sample Person", "SN-TEST-0001", "48.8584", "+48.8584"] {
-                    // Text that was pasted into the compressed picture itself stays there: SNITCH
-                    // does not decode pictures, and the README says so.
+                    // Text that was pasted into the compressed picture itself can stay there, and
+                    // the README says so. In a JPEG or GIF it has to pass for a piece of the
+                    // picture, in the other formats it is not noticed.
                     if !copied && out.windows(word.len()).any(|w| w == word.as_bytes()) {
                         return Err(format!("passed, and still says {word}"));
                     }

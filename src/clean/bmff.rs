@@ -164,13 +164,11 @@ fn plays(data: &[u8], t: &Track) -> Result<bool, String> {
             let mut words = Vec::new();
             for (start, end) in chunks(data, t)? {
                 if let Some(bytes) = end.and_then(|e| data.get(start..e)) {
-                    words.extend(bytes.iter().map(u8::to_ascii_lowercase));
+                    words.extend_from_slice(bytes);
                     words.push(b' ');
                 }
             }
-            ![&b"gps"[..], b"latitude", b"longitude"]
-                .iter()
-                .any(|w| crate::bytes::contains(&words, w))
+            !crate::bytes::tells_a_place(&words)
         }
         _ => false,
     })

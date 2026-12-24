@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 
 use super::{Area, Ctx, Role, What, file, path_in, tidy};
 use crate::bytes::base64_decode;
-use crate::xml::{self, Spaces, Token, split_name};
+use crate::xml::{self, Spaces, Token, doctype, plain_declaration, split_name};
 
 /// The namespaces a browser draws. Everything else is a program talking to itself.
 const DRAWN: [&str; 5] = [
@@ -146,7 +146,8 @@ pub(super) fn read(ctx: &mut Ctx, area: &mut Area) -> Result<(), String> {
             Token::Doctype(r) => {
                 let text = &src[r];
                 spaces.define(text);
-                if text.contains('[') && text.contains("<!ENTITY") && !text.contains("http") {
+                let parts = doctype(text);
+                if parts.idle || parts.other {
                     ctx.find(
                         What::Other,
                         "definitions of its own at the start",
@@ -157,7 +158,7 @@ pub(super) fn read(ctx: &mut Ctx, area: &mut Area) -> Result<(), String> {
             }
             Token::Pi(r) => {
                 let text = &src[r];
-                if !text.starts_with("<?xml ") && !text.starts_with("<?xml-stylesheet") {
+                if !plain_declaration(text) && !text.starts_with("<?xml-stylesheet") {
                     ctx.find(
                         What::Software,
                         "notes from the drawing program",
