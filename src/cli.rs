@@ -5,9 +5,12 @@
 //! options so a file genuinely named `--force.jpg` is a file, and an unknown flag is an error
 //! rather than a positional.
 
+use std::ffi::OsString;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
+use crate::kind::Kind;
+use crate::look::{Finding, Verdict, What};
 use crate::{c2pa, inspect, survival};
 
 pub const BOLD: &str = "\x1b[1m";
@@ -55,7 +58,12 @@ pub fn c(text: &str, colour: &str) -> String {
 /// A path as it should be typed back at a shell. The `--` matters: without it a file named
 /// `--force.jpg` reads as a flag, and the suggestion this tool prints would not work.
 pub fn command_path(path: &Path) -> String {
-    format!("-- {}", shell_quote(&path.display().to_string()))
+    format!("-- {}", shell_quote(&show(path)))
+}
+
+/// A path that is safe to print. A file name can hold line breaks and terminal commands.
+pub fn show(path: &Path) -> String {
+    crate::look::tidy(&path.display().to_string(), 400)
 }
 
 pub fn shell_quote(s: &str) -> String {
@@ -64,6 +72,9 @@ pub fn shell_quote(s: &str) -> String {
             .all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_".contains(c));
     if safe {
         s.to_string()
+    } else if cfg!(windows) {
+        // A Windows file name cannot hold a double quote.
+        format!("\"{s}\"")
     } else {
         format!("'{}'", s.replace('\'', r"'\''"))
     }
@@ -86,7 +97,7 @@ pub enum Parsed {
 impl Args {
     /// `flag_names` take no value, `option_names` take the next argument or an `=` suffix.
     pub fn parse(
-        argv: Vec<String>,
+        argv: Vec<OsString>,
         flag_names: &[&str],
         option_names: &[&str],
     ) -> Result<Parsed, String> {
@@ -102,6 +113,14 @@ impl Args {
                 args.files.push(PathBuf::from(item));
                 continue;
             }
+            // A name that is not text cannot be an option, and is still a file.
+            let item = match item.into_string() {
+                Ok(text) => text,
+                Err(raw) => {
+                    args.files.push(PathBuf::from(raw));
+                    continue;
+                }
+            };
             if item == "--" {
                 only_files = true;
                 continue;
@@ -129,6 +148,7 @@ impl Args {
                         Some(v) => v,
                         None => iter
                             .next()
+                            .and_then(|v| v.into_string().ok())
                             .ok_or_else(|| format!("--{name} needs a value"))?,
                     };
                     args.options.push((name, value));
@@ -156,6 +176,7 @@ impl Args {
                         Some(v) => v,
                         None => iter
                             .next()
+                            .and_then(|v| v.into_string().ok())
                             .ok_or_else(|| format!("-{name} needs a value"))?,
                     };
                     args.options.push((name, value));
@@ -209,18 +230,32 @@ impl Args {
 pub fn print_report(report: &inspect::Report, path: &Path) -> bool {
     let mut failed = false;
     println!(
-        "\n{}  {} bytes",
-        c(&report.file, BOLD),
-        thousands(report.bytes)
+        "\n{}  {} bytes{}",
+        c(&crate::look::tidy(&report.file, 300), BOLD),
+        thousands(report.bytes),
+        report.format.map(|f| format!("  {f}")).unwrap_or_default(),
     );
 
-    if !report.gps.is_empty() {
+    let (places, rest): (Vec<_>, Vec<_>) = report
+        .findings
+        .iter()
+        .partition(|f| f.what == What::Location);
+    let line = |f: &Finding| {
+        let value = f
+            .value
+            .as_deref()
+            .map(|v| format!("{v}  "))
+            .unwrap_or_default();
+        println!(
+            "    {:<20} {value}({}; {})",
+            f.what.label(),
+            f.says,
+            f.place
+        );
+    };
+    if !places.is_empty() {
         println!("{}", c("  LOCATION IS IN THIS FILE", RED));
-        for (key, value) in &report.gps {
-            // The data carries `EXIF:GPSLatitude`; a person reading a terminal wants `GPSLatitude`.
-            let short = key.rsplit(':').next().unwrap_or(key);
-            println!("    {short:<16} {}", crate::exif::render(value));
-        }
+        places.into_iter().for_each(line);
         println!(
             "{}",
             c(
@@ -228,27 +263,31 @@ pub fn print_report(report: &inspect::Report, path: &Path) -> bool {
                 RED
             )
         );
-        println!("    Make it stop:  no-comment {}", command_path(path));
+    } else if report.verdict == Verdict::NotChecked {
+        println!(
+            "{}",
+            c("  no location data in the parts that could be read", YEL)
+        );
     } else {
         println!("{}", c("  no location data", GRN));
     }
-
-    if !report.camera.is_empty() {
-        println!("  camera");
-        for (key, value) in &report.camera {
-            println!("    {key:<16} {}", crate::exif::render(value));
-        }
+    if !rest.is_empty() {
+        println!("  ALSO IN THIS FILE");
+        rest.into_iter().for_each(line);
+    }
+    for note in &report.notes {
+        println!("  note: {}", note.says);
     }
 
     if !report.credit.is_empty() {
         println!("{}", c("  credit", GRN));
         for (key, value) in &report.credit {
             println!(
-                "    {key:<16} {}",
-                ellipsis(&crate::exif::render(value), 90)
+                "    {key:<20} {}",
+                crate::look::tidy(&crate::exif::render(value), 90)
             );
         }
-    } else {
+    } else if creditable(report) {
         println!("{}", c("  NO CREDIT AT ALL", YEL));
         println!("    Nothing in this file says who made it.");
         println!(
@@ -261,8 +300,12 @@ pub fn print_report(report: &inspect::Report, path: &Path) -> bool {
         println!("{}", c("  TEXT IS EMBEDDED IN THIS PNG", YEL));
         for chunk in &report.png_text {
             let text: String = chunk.text.split_whitespace().collect::<Vec<_>>().join(" ");
-            let keyword: String = chunk.keyword.chars().take(16).collect();
-            println!("    {keyword:<16} {}", ellipsis(&text, 84));
+            let keyword: String = chunk.keyword.chars().take(20).collect();
+            println!(
+                "    {:<20} {}",
+                crate::look::tidy(&keyword, 20),
+                crate::look::tidy(&text, 84)
+            );
         }
         if report.ai_source.as_deref() == Some("png-text-chunk") {
             println!(
@@ -276,7 +319,6 @@ pub fn print_report(report: &inspect::Report, path: &Path) -> bool {
                 "    This is plain text, not a signed credential. It proves nothing on its own."
             );
         }
-        println!("    Take it out:  no-comment {}", command_path(path));
     }
 
     match (&report.c2pa, report.c2pa_status) {
@@ -331,6 +373,10 @@ pub fn print_report(report: &inspect::Report, path: &Path) -> bool {
             );
             println!("    Install c2patool to read and validate it.");
         }
+        // SNITCH read the whole file itself and there is none.
+        (None, c2pa::Status::Unavailable) if report.unread.is_empty() => {
+            println!("  no C2PA Content Credential");
+        }
         (None, c2pa::Status::Unavailable) => println!(
             "{}",
             c("  C2PA status unavailable: c2patool is not installed", YEL)
@@ -343,7 +389,36 @@ pub fn print_report(report: &inspect::Report, path: &Path) -> bool {
             failed = true;
         }
     }
+
+    match report.verdict {
+        Verdict::Found if report.kind == Some(Kind::Pdf) => {}
+        Verdict::Found => println!("  Make it stop:  no-comment {}", command_path(path)),
+        Verdict::Clean => println!(
+            "{}",
+            c("  clean: every byte was read and accounted for", GRN)
+        ),
+        Verdict::CleanWithNotes => {
+            println!(
+                "{}",
+                c(
+                    "  clean, with a note: every byte was read and accounted for",
+                    GRN
+                )
+            );
+        }
+        Verdict::NotChecked => {}
+    }
+    if let Some(u) = report.unread.first() {
+        println!("  {}: {}", c("COULD NOT CHECK ALL OF IT", YEL), u.why);
+    }
     failed
+}
+
+/// Is it true that nobody is named, in a file that `credit` can write to?
+fn creditable(report: &inspect::Report) -> bool {
+    let named = |f: &Finding| matches!(f.what, What::Name | What::Credit);
+    let refused = matches!(report.kind, Some(Kind::Pdf | Kind::Video | Kind::Svg));
+    !refused && !report.has_any_credit && !report.findings.iter().any(named)
 }
 
 pub fn print_platforms(notes: bool, check: bool) {
@@ -411,14 +486,6 @@ pub fn print_platforms(notes: bool, check: bool) {
     }
 }
 
-fn ellipsis(text: &str, limit: usize) -> String {
-    if text.chars().count() <= limit {
-        return text.to_string();
-    }
-    let kept: String = text.chars().take(limit.saturating_sub(1)).collect();
-    format!("{kept}\u{2026}")
-}
-
 pub fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
@@ -437,12 +504,12 @@ pub fn for_each_file(files: &[PathBuf], mut each: impl FnMut(&Path) -> bool) -> 
     let mut failed = false;
     for path in files {
         if !path.exists() {
-            eprintln!("  {}: not found", path.display());
+            eprintln!("  {}: not found", show(path));
             failed = true;
             continue;
         }
         if !path.is_file() {
-            eprintln!("  {}: not a regular file", path.display());
+            eprintln!("  {}: not a regular file", show(path));
             failed = true;
             continue;
         }

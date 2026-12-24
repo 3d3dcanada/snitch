@@ -30,7 +30,7 @@ mod tiff;
 mod webp;
 mod xmp;
 
-/// What sort of thing was given away. The names are part of the JSON and of `--ignore`.
+/// What sort of thing was given away. The names are part of the JSON and of `--allow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum What {
@@ -111,6 +111,26 @@ impl What {
         }
     }
 
+    /// In two words, for a list.
+    pub fn label(self) -> &'static str {
+        match self {
+            What::Location => "place",
+            What::People => "people in it",
+            What::Contact => "contact details",
+            What::SerialNumber => "serial number",
+            What::FilePath => "folder path",
+            What::HiddenPicture => "hidden picture",
+            What::HiddenData => "hidden data",
+            What::EditHistory => "edit history",
+            What::AiMark => "AI mark",
+            What::Credential => "content credential",
+            What::MakerNotes => "maker notes",
+            What::ColourProfile => "colour profile notes",
+            What::Other => "other fields",
+            other => other.key(),
+        }
+    }
+
     pub fn from_key(key: &str) -> Option<What> {
         What::ALL.into_iter().find(|w| w.key() == key)
     }
@@ -125,6 +145,13 @@ pub struct Finding {
     pub value: Option<String>,
     /// Where in the file: "EXIF", "second picture, EXIF".
     pub place: String,
+}
+
+impl Finding {
+    /// Does it point at a spot on the map? A city in a caption does not.
+    pub fn is_position(&self) -> bool {
+        self.what == What::Location && !self.says.contains("the name of the place")
+    }
 }
 
 /// Something that is in the file on purpose, and why.
@@ -189,6 +216,22 @@ pub struct Look {
 }
 
 impl Look {
+    /// For a file that was not read at all.
+    pub fn unreadable(bytes: u64, why: &str) -> Look {
+        Look {
+            kind: None,
+            bytes,
+            pictures: Vec::new(),
+            findings: Vec::new(),
+            notes: Vec::new(),
+            unread: vec![Unread {
+                start: 0,
+                end: bytes as usize,
+                why: tidy(why, 200),
+            }],
+        }
+    }
+
     pub fn verdict(&self) -> Verdict {
         if !self.findings.is_empty() {
             Verdict::Found

@@ -124,7 +124,10 @@ fn every_tool_declares_a_schema_and_the_limits_it_has() {
         .find(|t| t["name"] == "snitch_strip_metadata")
         .unwrap();
     let description = strip["description"].as_str().unwrap();
-    assert!(description.contains("JPEG and PNG only"), "{description}");
+    assert!(
+        description.contains("every picture inside it"),
+        "{description}"
+    );
     assert!(description.contains("SynthID"), "{description}");
     let text = tools
         .iter()

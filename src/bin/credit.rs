@@ -100,7 +100,7 @@ impl From<&str> for Fault {
 
 fn main() -> ExitCode {
     cli::quiet_on_closed_pipe();
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let argv = std::env::args_os().skip(1).collect();
     let mut options: Vec<&str> = OPTIONS.to_vec();
     options.extend_from_slice(&MORE_OPTIONS);
     options.push("digital-source");
@@ -238,7 +238,15 @@ fn run(a: &Args) -> Result<ExitCode, Fault> {
                 Ok(made_cert) => {
                     if let Some((key, cert)) = made_cert {
                         println!("  generated a signing certificate at {}", cert.display());
-                        println!("  private key {} (chmod 600, keep it)", key.display());
+                        println!(
+                            "  private key {} {}",
+                            key.display(),
+                            if cfg!(unix) {
+                                "(chmod 600, keep it)"
+                            } else {
+                                "(keep it)"
+                            }
+                        );
                     }
                     println!(
                         "  {}  signed",
@@ -342,6 +350,9 @@ fn one_file(
             // Stamp-only still drops location, because that is the promise the flag makes.
             let empty = exif::Credit::default();
             let _ = exif::write_credit(&temporary, &empty, true);
+        }
+        if !a.has("keep-gps") {
+            strip::no_position(&temporary)?;
         }
         std::fs::rename(&temporary, target).map_err(|e| format!("{}: {e}", target.display()))
     })();

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::clean::{self, Options};
 use crate::kind::Kind;
-use crate::look::{self, Look, Note, Picture, Role, What};
+use crate::look::{self, Look, Note, Picture, Role};
 
 /// Files larger than this are refused. A whole file is held in memory while it is checked.
 pub const MAX_BYTES: u64 = 1 << 30;
@@ -309,14 +309,26 @@ pub fn pixels_identical(a: &Path, b: &Path) -> Option<bool> {
     Some(pictures(a)? == pictures(b)?)
 }
 
-/// Is there still a place in this file? For tools that write a file by other means.
+/// Is there still a position in this file, and where? For tools that write a file by other means:
+/// ExifTool takes the place out of the first picture and leaves later ones as they are.
 pub fn still_says_where(path: &Path) -> Result<Option<String>, String> {
     let look = look::look(&read(path).map_err(|e| e.to_string())?);
     Ok(look
         .findings
         .iter()
-        .find(|f| f.what == What::Location)
+        .find(|f| f.is_position())
         .map(|f| f.place.clone()))
+}
+
+/// The promise of a tool that puts credit in: the place is gone, or nothing is written.
+pub fn no_position(path: &Path) -> Result<(), String> {
+    match still_says_where(path)? {
+        None => Ok(()),
+        Some(place) => Err(format!(
+            "the file still says where it was taken ({place}), in a part this cannot change. Run \
+             no-comment on it first, or keep the place on purpose"
+        )),
+    }
 }
 
 // ----------------------------------------------------------------------------------------------

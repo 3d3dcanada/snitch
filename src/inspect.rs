@@ -6,6 +6,9 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::kind::Kind;
+use crate::look::{self, Finding, Look, Note, Unread, Verdict, What};
+use crate::strip::{self, Trouble};
 use crate::{c2pa, exif, png};
 
 #[derive(Debug, Clone, Serialize)]
@@ -36,6 +39,21 @@ pub struct Report {
     /// Which signal answered: "c2pa" or "png-text-chunk". Never absent when `ai` is present.
     pub ai_source: Option<String>,
     pub has_any_credit: bool,
+
+    // From here down the answers come from SNITCH's own reader, which needs no other program and
+    // reads the whole file: later pictures, trailers and all.
+    /// The version of this shape. It goes up when a key changes its meaning or goes away.
+    pub schema: u32,
+    pub format: Option<&'static str>,
+    pub verdict: Verdict,
+    pub findings: Vec<Finding>,
+    pub notes: Vec<Note>,
+    /// Parts that could not be read. With any of these, nothing here says "clean".
+    pub unread: Vec<Unread>,
+    /// Was ExifTool there to fill in `camera`, `gps` and `credit`? They are empty without it.
+    pub exiftool: bool,
+    #[serde(skip)]
+    pub kind: Option<Kind>,
 }
 
 fn as_object<S: serde::Serializer>(pairs: &[(String, Value)], s: S) -> Result<S::Ok, S::Error> {
@@ -48,9 +66,43 @@ fn as_object<S: serde::Serializer>(pairs: &[(String, Value)], s: S) -> Result<S:
 }
 
 pub fn inspect(path: &Path, tool: Option<&str>) -> Result<Report, String> {
-    let meta = exif::read_metadata(path)?;
+    let mut seen = match strip::read(path) {
+        Ok(data) => look::look(&data),
+        Err(Trouble::Failed(why)) => return Err(why),
+        Err(Trouble::NotChecked(why)) => {
+            Look::unreadable(std::fs::metadata(path).map_or(0, |m| m.len()), &why)
+        }
+    };
+    let png_text = png::read_text(path);
+    // ExifTool unpacks compressed text without a limit, and a small file can hold gigabytes of it.
+    let bomb = png_text.iter().any(|t| t.truncated);
+    let exiftool = exif::have("exiftool") && !bomb;
+    let meta = if exiftool {
+        match exif::read_metadata(path) {
+            Ok(meta) => meta,
+            // Nobody can read it.
+            Err(why) if seen.kind.is_none() => return Err(why),
+            Err(_) => exif::Metadata::new(),
+        }
+    } else {
+        exif::Metadata::new()
+    };
+    if let (None, false) = (seen.kind, exiftool) {
+        let why = seen.unread.first().map(|u| u.why.clone());
+        return Err(why.unwrap_or_else(|| "not a picture".into()));
+    }
+    second_opinion(&mut seen, &meta);
+
     let mut report = c2pa::read_report(path, tool);
     c2pa::refine_with_metadata(&mut report, &meta);
+    if seen.has(What::Credential)
+        && matches!(
+            report.status,
+            c2pa::Status::Absent | c2pa::Status::Unavailable
+        )
+    {
+        report.status = c2pa::Status::DetectedUnverified;
+    }
 
     // The raw value is kept, not a rendered string: a latitude is a number in the Python's JSON
     // and a consumer that starts parsing strings back into floats is a contract this broke.
@@ -61,7 +113,6 @@ pub fn inspect(path: &Path, tool: Option<&str>) -> Result<Report, String> {
     let credit = exif::ordered_group(&meta, &exif::CREDIT_FIELDS);
     let camera = exif::ordered_group(&meta, &exif::CAMERA_FIELDS);
 
-    let png_text = png::read_text(path);
     let mut generator_keywords: Vec<String> = png_text
         .iter()
         .filter(|c| c.is_generator())
@@ -84,8 +135,14 @@ pub fn inspect(path: &Path, tool: Option<&str>) -> Result<Report, String> {
         ai = Some("generative".into());
         ai_source = Some("png-text-chunk".into());
     }
+    let label = seen.notes.iter().any(|n| n.what == "ai-label");
+    if ai.is_none() && (label || seen.has(What::AiMark)) {
+        ai = Some("generative".into());
+        ai_source = Some("metadata-label".into());
+    }
 
-    let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let absolute = exif::full_path(path).unwrap_or_else(|_| path.to_path_buf());
+    let named = seen.has(What::Name) || seen.has(What::Credit);
     Ok(Report {
         file: path
             .file_name()
@@ -94,7 +151,10 @@ pub fn inspect(path: &Path, tool: Option<&str>) -> Result<Report, String> {
             .to_string(),
         path: absolute.display().to_string(),
         bytes: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
-        mime_type: meta.get("File:MIMEType").map(exif::render),
+        mime_type: meta
+            .get("File:MIMEType")
+            .map(exif::render)
+            .or_else(|| seen.kind.map(|k| k.mime().to_string())),
         camera,
         gps,
         credit: credit.clone(),
@@ -105,8 +165,47 @@ pub fn inspect(path: &Path, tool: Option<&str>) -> Result<Report, String> {
         c2pa_error: report.error,
         ai,
         ai_source,
-        has_any_credit: !credit.is_empty(),
+        has_any_credit: !credit.is_empty() || (!exiftool && named),
+        schema: crate::run::SCHEMA,
+        format: seen.kind.map(Kind::name),
+        verdict: seen.verdict(),
+        findings: seen.findings,
+        notes: seen.notes,
+        unread: seen.unread,
+        exiftool,
+        kind: seen.kind,
     })
+}
+
+/// ExifTool knows more private corners of more cameras than anyone. Where it sees a place or a
+/// serial number that SNITCH did not, its word is added.
+fn second_opinion(seen: &mut Look, meta: &exif::Metadata) {
+    let find = |words: &[&str]| {
+        meta.iter()
+            .filter(|(key, _)| words.iter().any(|w| key.contains(w)))
+            .map(|(key, value)| (key, exif::render(value)))
+            .find(|(_, v)| !v.trim_matches(|c| "0. ,".contains(c)).is_empty())
+    };
+    let mut add = |what: What, says: &str, words: &[&str]| {
+        if seen.has(what) {
+            return;
+        }
+        if let Some((key, value)) = find(words) {
+            seen.findings.push(Finding {
+                what,
+                says: says.into(),
+                value: Some(look::tidy(&value, 160)),
+                place: format!("{}, seen by ExifTool", look::tidy(key, 60)),
+            });
+        }
+    };
+    add(
+        What::Location,
+        "where it was taken",
+        &["GPSPosition", "GPSLatitude", "GPSCoordinates"],
+    );
+    add(What::SerialNumber, "a serial number", &["SerialNumber"]);
+    seen.findings.sort_by_key(|f| f.what);
 }
 
 /// Presence, integrity and signer trust as three separate answers, because they are three facts.

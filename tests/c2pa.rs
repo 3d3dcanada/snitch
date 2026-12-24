@@ -69,6 +69,14 @@ fn absent_unavailable_and_detected_are_three_different_answers() {
         ai: None,
         ai_source: None,
         has_any_credit: false,
+        schema: 1,
+        format: None,
+        verdict: snitch::look::Verdict::Clean,
+        findings: Vec::new(),
+        notes: Vec::new(),
+        unread: Vec::new(),
+        exiftool: false,
+        kind: None,
     };
 
     let absent = inspect::c2pa_summary(&base(c2pa::Status::Absent));
