@@ -361,3 +361,70 @@ fn a_file_name_cannot_give_orders_to_the_terminal() {
         assert!(text(&out).contains("a [2Jb c.jpg"), "{}", text(&out));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn the_git_hook_looks_at_what_is_staged() {
+    let dir = TempDir::new("hook");
+    let bin = Path::new(env!("CARGO_BIN_EXE_no-comment"))
+        .parent()
+        .unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(args)
+            .current_dir(&dir.0)
+            .env("PATH", &path)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run git")
+    };
+    assert!(git(&["init", "-q"]).status.success());
+    let hook = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/pre-commit");
+    std::fs::create_dir_all(dir.path(".git/hooks")).unwrap();
+    std::fs::copy(hook, dir.path(".git/hooks/pre-commit")).unwrap();
+
+    std::fs::write(dir.path("notes.txt"), "no picture").unwrap();
+    git(&["add", "."]);
+    let plain = git(&["commit", "-qm", "text"]);
+    assert!(plain.status.success(), "{}", text(&plain));
+
+    let photo = dir.path("my photo.jpg");
+    put(&photo, "photo.jpg");
+    git(&["add", "."]);
+    // Cleaned after `git add`: the staged one still has the place in it.
+    assert!(
+        no_comment(&["--in-place", photo.to_str().unwrap()])
+            .status
+            .success()
+    );
+    let stopped = git(&["commit", "-qm", "photo"]);
+    assert!(!stopped.status.success(), "{}", text(&stopped));
+    assert!(
+        text(&stopped).contains("my photo.jpg"),
+        "{}",
+        text(&stopped)
+    );
+
+    git(&["add", "."]);
+    let clean = git(&["commit", "-qm", "photo"]);
+    assert!(clean.status.success(), "{}", text(&clean));
+
+    // What cannot be checked is said out loud and does not stop the work.
+    std::fs::write(dir.path("broken.png"), "not a picture").unwrap();
+    git(&["add", "."]);
+    let unsure = git(&["commit", "-qm", "broken"]);
+    assert!(unsure.status.success(), "{}", text(&unsure));
+    assert!(
+        text(&unsure).contains("could not be checked"),
+        "{}",
+        text(&unsure)
+    );
+}
