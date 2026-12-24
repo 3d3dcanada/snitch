@@ -10,6 +10,41 @@ use crate::bytes::{be16, be32, find, slice};
 const XMP_LIMIT: usize = 4 << 20;
 const EXIF_LIMIT: usize = 1 << 20;
 
+/// How everything that `hit` looks for begins.
+const SIGNS: [&[u8]; 20] = [
+    b"Exif\0\0",
+    b"II*\0",
+    b"MM\0*",
+    b"<x:xmpmeta",
+    b"<rdf:RDF",
+    iptc::PHOTOSHOP,
+    b"PK\x03\x04",
+    b"jumdc2pa",
+    b"\xFF\xD8\xFF",
+    b"\x89PNG",
+    b"ftyp",
+    b"\xA9xyz",
+    b"com.apple.quicktime.location",
+    b"GPSLatitude",
+    b"GPSLongitude",
+    b"SEFH",
+    b"/Users/",
+    b"/home/",
+    b":\\Users\\",
+    b"\x17\xEE\x8C\x60",
+];
+
+/// The first bytes of those, as a table.
+const FIRST: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut i = 0;
+    while i < SIGNS.len() {
+        table[SIGNS[i][0] as usize] = true;
+        i += 1;
+    }
+    table
+};
+
 pub(super) fn sweep(ctx: &mut Ctx, area: &mut Area) {
     ctx.sweeping = true;
     pass(ctx, area);
@@ -35,30 +70,14 @@ fn pass(ctx: &mut Ctx, area: &mut Area) {
             at = r.1;
             continue;
         }
-        let first = matches!(
-            data[at],
-            b'E' | b'I'
-                | b'M'
-                | b'<'
-                | b'h'
-                | b'P'
-                | b'j'
-                | 0xFF
-                | 0x89
-                | b'f'
-                | 0xA9
-                | b'c'
-                | b'G'
-                | b'/'
-                | b':'
-                | 0x17
-                | b'S'
-        );
-        at += if first {
-            hit(ctx, area, at).unwrap_or(1).max(1)
-        } else {
-            1
+        // Almost no byte starts a signature. Going past those quickly is what makes this fast.
+        let rest = &data[at..skip.peek().map_or(data.len(), |r| r.0)];
+        let Some(next) = rest.iter().position(|b| FIRST[usize::from(*b)]) else {
+            at += rest.len();
+            continue;
         };
+        at += next;
+        at += hit(ctx, area, at).unwrap_or(1).max(1);
     }
 }
 
@@ -66,6 +85,9 @@ fn pass(ctx: &mut Ctx, area: &mut Area) {
 fn hit(ctx: &mut Ctx, area: &Area, at: usize) -> Option<usize> {
     let data = area.data;
     let b = &data[at..];
+    if !SIGNS.iter().any(|s| b.starts_with(s)) {
+        return None;
+    }
     let place = &area.at(&format!("found at byte {}", area.base + at));
     match b[0] {
         b'E' if b.starts_with(b"Exif\0\0") => {
@@ -141,7 +163,7 @@ fn hit(ctx: &mut Ctx, area: &Area, at: usize) -> Option<usize> {
             );
             Some(3)
         }
-        0x89 if at > 0 && b.starts_with(b"\x89PNG\r\n\x1a\n") => {
+        0x89 if at > 0 && !area.starts.contains(&at) && b.starts_with(b"\x89PNG\r\n\x1a\n") => {
             ctx.find(
                 What::HiddenPicture,
                 "another picture inside the file",

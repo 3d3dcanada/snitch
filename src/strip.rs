@@ -378,10 +378,18 @@ pub fn temporary_sibling(path: &Path, keep_extension: bool) -> Result<PathBuf, S
         _ => ".tmp".to_string(),
     };
     // No tempfile crate: a counter plus process id plus O_EXCL is the same guarantee in ten lines.
-    // The name of the photo is left out of it, so a long one cannot push it over the limit.
+    // Only the start of a long name goes in, so that it cannot push the whole over the limit.
+    let stem: String = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("out")
+        .chars()
+        .take(40)
+        .collect();
     for _ in 0..4096u32 {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let candidate = directory.join(format!(".snitch-{}-{n}{suffix}", std::process::id()));
+        let candidate =
+            directory.join(format!(".{stem}.snitch-{}-{n}{suffix}", std::process::id()));
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)

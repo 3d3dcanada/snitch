@@ -647,6 +647,10 @@ fn samples(
         Some((be32(data, at)? as usize, be32(data, at + 4)? as usize))
     };
     let shape = get(b"stsd").and_then(|b| shape(data, &b));
+    // In Motion JPEG every frame of the film is a JPEG of its own.
+    let frames = get(b"stsd")
+        .and_then(|b| fourcc(data, b.body + 12))
+        .is_some_and(|c| matches!(&c, b"jpeg" | b"mjpa" | b"mjpb" | b"png "));
     let mut out = Vec::with_capacity(count);
     let (mut current, mut sample) = (0, 0usize);
     for c in 0..count {
@@ -659,6 +663,13 @@ fn samples(
         }
         let per = run(current).ok_or(BAD)?.1;
         let len = size.sum(data, sample, per).ok_or(BAD)?;
+        if frames {
+            let mut from = start;
+            for i in sample..sample.saturating_add(per).min(size.count) {
+                area.starts.insert(from);
+                from += size.sum(data, i, 1).ok_or(BAD)?;
+            }
+        }
         if let Some(shape) = shape.filter(|_| kind != b"soun") {
             let mut from = start;
             for i in sample..sample.saturating_add(per).min(size.count) {

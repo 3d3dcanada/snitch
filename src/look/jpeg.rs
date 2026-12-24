@@ -165,7 +165,7 @@ fn picture(
     let mut frame = false;
     let mut at = start + 2;
     area.known(start, at);
-    area.starts.push(start);
+    area.starts.insert(start);
     loop {
         if data.get(at) != Some(&0xFF) {
             return Err("the JPEG is damaged or cut short".into());
