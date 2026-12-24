@@ -204,6 +204,10 @@ pub(super) fn block(ctx: &mut Ctx, data: &[u8], place: &str) {
     say(ctx, &facts, place);
     // A tool that only cut the pointer to the GPS table leaves the table behind. Say so.
     if !facts.maker_note {
+        // ExifTool signs a block that it writes anew with this word, right behind the header.
+        if data.get(8..16) == Some(b"ExifMeta") {
+            used.push((8, 16));
+        }
         let left = leftover(data, &mut used);
         if left > 0 {
             let text = format!("{left} bytes");

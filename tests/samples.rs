@@ -242,3 +242,48 @@ fn the_index_of_a_cleaned_photo_points_at_its_pictures() {
         );
     }
 }
+
+#[test]
+fn files_that_exiftool_wrote_are_read_and_cleaned_too() {
+    if skipping("exiftool", "files_that_exiftool_wrote") {
+        return;
+    }
+    let dir = TempDir::new("after-exiftool");
+    for name in [
+        "photo.heic",
+        "picture.avif",
+        "picture.webp",
+        "picture.png",
+        "photo.jpg",
+    ] {
+        let (from, to) = (dir.path(name), dir.path(&format!("x-{name}")));
+        std::fs::write(&from, sample(name)).unwrap();
+        let out = std::process::Command::new("exiftool")
+            .args([
+                "-q",
+                "-all=",
+                "-tagsfromfile",
+                "@",
+                "-Orientation",
+                "-icc_profile",
+                "-o",
+            ])
+            .args([&to, &from])
+            .output()
+            .unwrap();
+        assert!(
+            to.exists(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        // It is an ordinary file, so it can be judged, and cleaned if anything is left in it.
+        let written = std::fs::read(&to).unwrap();
+        let seen = look(&written);
+        assert!(seen.unread.is_empty(), "{name}: {:?}", seen.unread);
+        // It leaves the small copy in a HEIC file where it is. Nothing else may be reported.
+        let mut rest = seen.findings.iter().filter(|f| f.what != What::Preview);
+        assert!(rest.next().is_none(), "{name}: {:?}", seen.findings);
+        let clean = clean(written, &Options::default()).expect(name);
+        assert!(look(&clean).findings.is_empty(), "{name}");
+    }
+}
