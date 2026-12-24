@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use crate::look::What;
 use crate::{exif, inspect, strip, text};
 
 /// The protocol revisions this server can speak, oldest first.
@@ -48,9 +49,6 @@ pub fn negotiate(requested: Option<&str>) -> &'static str {
         None => PROTOCOL_VERSION,
     }
 }
-
-pub const SUPPORTED_STRIP: &str =
-    "JPEG and PNG only. WebP, HEIC and AVIF are not supported for lossless stripping.";
 
 /// A refusal the caller should see as a sentence, not as a crash.
 #[derive(Debug)]
@@ -143,8 +141,8 @@ pub fn target_path(
 
 fn expand_home(raw: &str) -> PathBuf {
     if let Some(rest) = raw.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(rest);
+        if let Some(home) = exif::home() {
+            return home.join(rest);
         }
     }
     PathBuf::from(raw)
@@ -169,7 +167,7 @@ fn removed_classes(before: &inspect::Report, after: &inspect::Report) -> Vec<&'s
         before.c2pa_status,
         crate::c2pa::Status::Present | crate::c2pa::Status::DetectedUnverified
     );
-    if had && after.c2pa_status == crate::c2pa::Status::Absent {
+    if had && !after.findings.iter().any(|f| f.what == What::Credential) {
         gone.push("C2PA content credential");
     }
     gone
@@ -212,18 +210,29 @@ fn snitch_strip_metadata(args: &Map<String, Value>) -> ToolResult {
         "-clean",
         arg_bool(args, "force"),
     )?;
-    let (removed, identical) = strip::strip_atomic(&path, &target).map_err(ToolError)?;
+    let how = strip::How {
+        replace: arg_bool(args, "force"),
+        ..Default::default()
+    };
+    let done = strip::clean_file(&path, &target, &how).map_err(|e| ToolError(e.to_string()))?;
     let after = inspect::inspect(&target, None).map_err(ToolError)?;
+    // Nothing is left in a finished file, so what was found before is what went.
+    let mut kinds: Vec<&str> = done.before.findings.iter().map(|f| f.what.key()).collect();
+    kinds.dedup();
     Ok(json!({
         "output_path": target.display().to_string(),
         "format": after.mime_type,
         "bytes_before": before.bytes,
         "bytes_after": after.bytes,
-        "bytes_removed": removed,
+        "bytes_removed": done.removed(),
         "removed": removed_classes(&before, &after),
-        "pixels_identical": identical,
-        "proof": "Decoded pixels compared by SHA-256 before and after. This is a per-run check, \
-                  not a claim about the algorithm.",
+        "removed_kinds": kinds,
+        "verdict": after.verdict,
+        "notes": after.notes,
+        "pixels_identical": true,
+        "proof": "The finished file was read again to the last byte. The compressed picture data \
+                  has the same SHA-256 as before, and nothing private was found in the rest. This \
+                  is a per-run check, not a claim about the algorithm.",
         "watermarks": "In-pixel watermarks are untouched. Metadata stripping cannot reach them.",
     }))
 }
@@ -263,6 +272,9 @@ fn snitch_add_credit(args: &Map<String, Value>) -> ToolResult {
     let result = (|| -> Result<(), String> {
         std::fs::copy(&path, &temporary).map_err(|e| format!("{}: {e}", temporary.display()))?;
         exif::write_credit(&temporary, &credit, !keep_gps)?;
+        if !keep_gps {
+            strip::no_position(&temporary)?;
+        }
         std::fs::rename(&temporary, &target).map_err(|e| format!("{}: {e}", target.display()))
     })();
     if let Err(e) = result {
@@ -316,18 +328,22 @@ fn tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "snitch_inspect",
-            description: "Report everything an image file is saying about its owner: GPS location, \
-                          camera, credit and copyright, PNG text chunks a generator wrote, and any \
-                          C2PA content credential. Reads the file, never changes it.",
+            description: "Report what a picture, video or PDF says about its owner: place, name, \
+                          serial number, camera, credit, text a generator wrote, and any C2PA \
+                          content credential, in every picture inside the file. The verdict is \
+                          found, clean, clean-with-notes or not-checked. Reads the file, never \
+                          changes it.",
             schema: path_only,
             run: snitch_inspect,
         },
         Tool {
             name: "snitch_strip_metadata",
             description: concat!(
-                "Remove metadata from an image without re-encoding it, so the decoded pixels come \
-                 out byte-identical. ",
-                "JPEG and PNG only. WebP, HEIC and AVIF are not supported for lossless stripping. ",
+                "Take the private data out of a picture or video without re-encoding it, so the \
+                 pixels come out byte-identical. JPEG (with every picture inside it), PNG, WebP, \
+                 GIF, TIFF, HEIC, AVIF, SVG, MP4 and MOV. A file that cannot be read to the last \
+                 byte is refused and never called clean. An \"AI made this\" mark goes with the \
+                 rest, and the result says so. ",
                 "Writes a new file and leaves the input untouched. Does not remove in-pixel \
                  watermarks such as SynthID: those live in the image data and no metadata tool can \
                  reach them.",

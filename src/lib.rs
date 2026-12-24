@@ -33,6 +33,7 @@ pub mod kind;
 pub mod look;
 pub mod mcp;
 pub mod png;
+pub mod run;
 pub mod sign;
 pub mod stamp;
 pub mod strip;

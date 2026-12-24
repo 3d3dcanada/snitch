@@ -27,7 +27,7 @@ Then:  no-comment FILE   to make it stop
 
 fn main() -> ExitCode {
     cli::quiet_on_closed_pipe();
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let argv = std::env::args_os().skip(1).collect();
     let parsed = match Args::parse(
         argv,
         &["platforms", "notes", "check", "json"],
