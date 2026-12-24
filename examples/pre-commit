@@ -1,0 +1,43 @@
+#!/bin/sh
+# A git hook: a picture that says where you were does not get into a commit.
+#
+#   cp examples/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+#
+# It looks at what is staged and not at the working copy, so a file that was cleaned after
+# `git add` is still caught. It changes nothing. To let a kind pass, name it:
+#
+#   git config snitch.allow software,camera
+#
+# To skip it once: git commit --no-verify
+
+command -v no-comment >/dev/null 2>&1 || {
+  echo "pre-commit: no-comment is not installed, so pictures were NOT checked" >&2
+  exit 0
+}
+
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# Added, copied, changed and renamed files, as they are staged. -z keeps any name in one piece.
+git diff --cached --name-only --diff-filter=ACMR -z |
+  git checkout-index -z --stdin --prefix="$work/staged/" || exit 1
+[ -d "$work/staged" ] || exit 0
+
+allow=$(git config --get snitch.allow)
+cd "$work/staged" || exit 1
+# The hook runs with GIT_DIR set, and nothing below needs git.
+no-comment --check ${allow:+--allow "$allow"} . >"$work/report" 2>&1
+case $? in
+  0) ;;
+  3)
+    cat "$work/report" >&2
+    echo "pre-commit: some files could not be checked. The commit goes on." >&2
+    ;;
+  *)
+    cat "$work/report" >&2
+    echo "pre-commit: stopped. Clean the file with: no-comment --in-place FILE" >&2
+    echo "            then git add it again." >&2
+    exit 1
+    ;;
+esac

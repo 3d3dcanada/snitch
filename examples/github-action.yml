@@ -1,0 +1,35 @@
+# Copy to .github/workflows/pictures.yml. A pull request fails when a picture in the repository
+# says where it was taken, who took it, or anything else private.
+#
+# The report names the file and the kind of data. It leaves the value out, because the log of a
+# public repository can be read by anyone.
+name: pictures
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # --check came after version 0.2.0. Pin a commit with --rev, so that the check cannot change
+      # without you.
+      - name: Install no-comment
+        run: cargo install --locked --git https://github.com/3d3dcanada/snitch --bin no-comment
+
+      - name: Look for private data in pictures
+        run: |
+          code=0
+          no-comment --check . || code=$?
+          # 1: private data was found. 3: a file could not be checked, which is a warning here.
+          if [ "$code" -eq 3 ]; then
+            echo "::warning::Some files could not be checked. See the log."
+            code=0
+          fi
+          exit "$code"
