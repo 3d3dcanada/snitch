@@ -393,7 +393,8 @@ fn carry_metadata(src: &Path, dst: &Path) {
     }
     let out = Command::new("exiftool")
         .args(["-TagsFromFile"])
-        .arg(src)
+        // The full path, because a file may be called "-all=.jpg".
+        .arg(crate::exif::full_path(src).unwrap_or_else(|_| src.to_path_buf()))
         .args(["-all:all", "-overwrite_original", "-q", "-P"])
         .arg(dst)
         .output();

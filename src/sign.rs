@@ -71,9 +71,7 @@ pub fn digital_source_keys() -> String {
 /// Where the key and certificate live, per platform, matching the Python exactly so an existing
 /// install keeps signing with the certificate it already made.
 pub fn config_dir() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = crate::exif::home().unwrap_or_default();
     if cfg!(target_os = "windows") {
         let root = std::env::var_os("APPDATA")
             .map(PathBuf::from)
