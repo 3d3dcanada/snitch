@@ -480,7 +480,7 @@ fn a_file_with_nothing_to_remove_still_reports_the_pixel_proof() {
 }
 
 #[test]
-fn a_file_with_no_extension_at_all_is_refused_without_a_stray_dot() {
+fn a_picture_with_no_extension_is_known_by_what_is_in_it() {
     let dir = TempDir::new("cmd-noext");
     let named = dir.path("temp.jpg");
     let source = dir.path("noextension");
@@ -488,14 +488,9 @@ fn a_file_with_no_extension_at_all_is_refused_without_a_stray_dot() {
     std::fs::rename(&named, &source).expect("rename");
 
     let out = run(NO_COMMENT, &[source.to_str().unwrap()]);
-    let text = stderr(&out);
 
-    assert_eq!(out.status.code(), Some(1));
-    assert!(
-        text.contains(":  is not supported"),
-        "no phantom extension: {text}"
-    );
-    assert!(!text.contains(". is not supported"), "{text}");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(dir.path("noextension-clean").exists());
 }
 
 #[test]

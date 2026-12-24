@@ -84,30 +84,31 @@ fn the_source_is_never_touched() {
 }
 
 #[test]
-fn a_format_that_cannot_be_done_losslessly_is_refused_by_name() {
-    let dir = TempDir::new("webp");
-    let source = dir.path("photo.webp");
-    std::fs::write(&source, b"RIFF....WEBP").unwrap();
-
-    let err = strip::strip(&source, &dir.path("out.webp")).unwrap_err();
-
-    assert_eq!(
-        err,
-        ".webp is not supported for lossless stripping. Only JPEG and PNG."
-    );
+fn a_format_that_cannot_be_cleaned_is_refused_by_name() {
+    let dir = TempDir::new("refused");
+    for (start, name) in [
+        (&b"8BPS\0\x01\0\0\0\0\0\0"[..], "Photoshop"),
+        (&b"%PDF-1.7\n1 0 obj"[..], "PDF"),
+    ] {
+        let source = dir.path("photo.jpg");
+        std::fs::write(&source, start).unwrap();
+        let err = strip::strip(&source, &dir.path("out.jpg")).unwrap_err();
+        assert!(err.contains(name), "{err}");
+        assert!(err.contains("cannot clean"), "{err}");
+    }
 }
 
 #[test]
 fn a_malformed_file_is_refused_rather_than_half_written() {
     let dir = TempDir::new("broken");
-    for (name, expected) in [("broken.jpg", "not a JPEG"), ("broken.png", "not a PNG")] {
+    for name in ["broken.jpg", "broken.png"] {
         let source = dir.path(name);
         std::fs::write(&source, b"not an image at all, just text").unwrap();
         let target = dir.path(&format!("out-{name}"));
 
         let err = strip::strip_atomic(&source, &target).unwrap_err();
 
-        assert!(err.contains(expected), "{name}: {err}");
+        assert!(err.contains("not a picture format"), "{name}: {err}");
         assert!(
             !target.exists(),
             "{name}: a refused strip must leave no output"

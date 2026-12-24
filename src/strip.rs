@@ -1,75 +1,322 @@
-//! Stripping, the pixel proof that makes the claim honest, and safe output paths.
+//! Cleaning one file: read it, clean it, write it beside the target, read the finished file back
+//! from disk, and only then give it its name.
+//!
+//! THE ORDER IS THE SAFETY. Nothing partial and nothing unproven ever appears at the target. Three
+//! questions are asked of the finished file, by code that did not write it: is the compressed
+//! picture data the same, does it still give anything away, and was every byte understood. A "no"
+//! to any of them deletes the temporary file and leaves the target as it was.
 
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
+use crate::clean::{self, Options};
+use crate::kind::Kind;
+use crate::look::{self, Look, Note, Picture, Role, What};
 
-use crate::{exif, jpeg, png};
+/// Files larger than this are refused. A whole file is held in memory while it is checked.
+pub const MAX_BYTES: u64 = 1 << 30;
 
-/// Strip losslessly. Returns bytes removed. Refuses a format it cannot do without re-encoding.
-///
-/// JPEG and PNG only, and the refusal says so rather than falling back to a re-encode. The web
-/// version of SNITCH handles WebP, HEIC and AVIF as well; this one does not, and no tool
-/// description or README may imply otherwise.
-pub fn strip(src: &Path, dst: &Path) -> Result<u64, String> {
-    let ext = match src.extension().and_then(|e| e.to_str()) {
-        Some(e) => format!(".{}", e.to_ascii_lowercase()),
-        None => String::new(),
-    };
-    // The orientation is read before the surgery so it can be put back: a rotation the viewer
-    // depends on is display, not metadata, even though it lives in the EXIF block.
-    let orientation = exif::read_metadata(src)
-        .ok()
-        .as_ref()
-        .and_then(exif::orientation_value)
-        .map(exif::orientation_payload);
+/// Why there is no clean copy. The difference matters to a script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trouble {
+    /// The file cannot be read all the way, so no promise can be made about it.
+    NotChecked(String),
+    /// Something went wrong: a missing file, a full disk, private data that would not go.
+    Failed(String),
+}
 
-    match ext.as_str() {
-        ".jpg" | ".jpeg" => {
-            let segment = match orientation.as_deref() {
-                Some(payload) => Some(jpeg::orientation_segment(payload)?),
-                None => None,
-            };
-            jpeg::strip(src, dst, segment.as_deref())
+impl Trouble {
+    pub fn text(&self) -> &str {
+        match self {
+            Trouble::NotChecked(s) | Trouble::Failed(s) => s,
         }
-        ".png" => png::strip(src, dst, orientation.as_deref()),
-        other => Err(format!(
-            "{other} is not supported for lossless stripping. Only JPEG and PNG."
-        )),
     }
 }
 
-/// Prove the strip did not touch the image. This is the check that makes the claim honest.
-///
-/// Decodes both files and hashes the dimensions, the colour type and the raw pixel bytes. It is a
-/// per-run check on these two files, not a statement about the algorithm, and the difference
-/// matters: the web version says "pixels untouched" on the strength of an offline verification,
-/// and this one can say it because it just looked.
+impl std::fmt::Display for Trouble {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.text())
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct How {
+    pub options: Options,
+    /// Give the clean copy the file date of the original.
+    pub keep_dates: bool,
+    /// Replace a file that is already there.
+    pub replace: bool,
+    /// Do everything except write.
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Done {
+    pub before: Look,
+    pub after: Look,
+    /// The file on disk was already clean, and was left alone. Only when cleaning in place.
+    pub untouched: bool,
+}
+
+impl Done {
+    pub fn removed(&self) -> u64 {
+        self.before.bytes.saturating_sub(self.after.bytes)
+    }
+}
+
+/// Read a file, refusing anything too large to hold.
+pub fn read(path: &Path) -> Result<Vec<u8>, Trouble> {
+    let failed = |e: std::io::Error| Trouble::Failed(e.to_string());
+    let file = fs::File::open(path).map_err(failed)?;
+    let size = file.metadata().map_err(failed)?.len();
+    if size > MAX_BYTES {
+        return Err(Trouble::NotChecked(
+            "larger than 1 GB, which is more than SNITCH reads".into(),
+        ));
+    }
+    let mut data = Vec::with_capacity(size as usize);
+    // The size can change while it is read, so the limit holds here too.
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut data)
+        .map_err(failed)?;
+    if data.len() as u64 > MAX_BYTES {
+        return Err(Trouble::NotChecked(
+            "larger than 1 GB, which is more than SNITCH reads".into(),
+        ));
+    }
+    Ok(data)
+}
+
+/// The pictures that have to be in the clean file, out of those in the source.
+fn wanted(before: &Look, options: &Options) -> Vec<Picture> {
+    let single = options.single && before.kind != Some(Kind::Video);
+    before
+        .pictures
+        .iter()
+        .filter(|p| match p.role {
+            Role::Extra => false,
+            Role::HdrLayer | Role::Another => !single,
+            _ => true,
+        })
+        .cloned()
+        .collect()
+}
+
+/// Judge a finished file against its source.
+pub fn prove(before: &Look, after: &Look, options: &Options) -> Result<(), Trouble> {
+    if after.pictures.is_empty() || wanted(before, options) != after.pictures {
+        return Err(Trouble::NotChecked(
+            "the picture could not be shown to be the same afterwards, so nothing was written"
+                .into(),
+        ));
+    }
+    if let Some(f) = after.findings.first() {
+        let value = f
+            .value
+            .as_deref()
+            .map(|v| format!(" ({v})"))
+            .unwrap_or_default();
+        return Err(Trouble::Failed(format!(
+            "could not get everything out, so nothing was written. Still there: {}{value}, {}",
+            f.says, f.place
+        )));
+    }
+    if let Some(u) = after.unread.first() {
+        return Err(Trouble::NotChecked(format!(
+            "{}, so nothing was written",
+            u.why
+        )));
+    }
+    Ok(())
+}
+
+/// Clean `source` into `target`. They may be the same file.
+pub fn clean_file(source: &Path, target: &Path, how: &How) -> Result<Done, Trouble> {
+    let data = read(source)?;
+    let before = look::look(&data);
+    let in_place = same_file(source, target);
+    let print = fingerprint(&data);
+    let cleaned = clean::clean(data, &how.options).map_err(Trouble::NotChecked)?;
+    if how.dry_run {
+        let after = look::look(&cleaned);
+        prove(&before, &after, &how.options)?;
+        return Ok(Done {
+            before,
+            after,
+            untouched: false,
+        });
+    }
+    if in_place && fingerprint(&cleaned) == print {
+        let after = look::look(&cleaned);
+        prove(&before, &after, &how.options)?;
+        return Ok(Done {
+            before,
+            after,
+            untouched: true,
+        });
+    }
+    let temporary = temporary_sibling(target, false).map_err(Trouble::Failed)?;
+    let result = (|| {
+        let failed = |e: std::io::Error| Trouble::Failed(format!("{}: {e}", target.display()));
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(&temporary)
+            .map_err(failed)?;
+        file.write_all(&cleaned).map_err(failed)?;
+        file.sync_all().map_err(failed)?;
+        drop(file);
+        drop(cleaned);
+        // From here on only the file on disk counts.
+        let after = look::look(&read(&temporary)?);
+        prove(&before, &after, &how.options)?;
+        let meta = fs::metadata(source).map_err(failed)?;
+        fs::set_permissions(&temporary, meta.permissions()).map_err(failed)?;
+        if how.keep_dates {
+            keep_date(&temporary, &meta).map_err(failed)?;
+        }
+        place(&temporary, target, how.replace || in_place).map_err(Trouble::Failed)?;
+        Ok(after)
+    })();
+    match result {
+        Ok(after) => Ok(Done {
+            before,
+            after,
+            untouched: false,
+        }),
+        Err(e) => {
+            let _ = fs::remove_file(&temporary);
+            Err(e)
+        }
+    }
+}
+
+fn fingerprint(data: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(data).into()
+}
+
+fn keep_date(path: &Path, from: &fs::Metadata) -> std::io::Result<()> {
+    let mut times = fs::FileTimes::new().set_modified(from.modified()?);
+    if let Ok(t) = from.accessed() {
+        times = times.set_accessed(t);
+    }
+    // A read-only photo gives a read-only copy, so the handle comes from before that matters.
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .or_else(|_| fs::File::open(path))?
+        .set_times(times)
+}
+
+/// Move a finished file to its name in one step.
+pub fn place(temporary: &Path, target: &Path, replace: bool) -> Result<(), String> {
+    if !replace {
+        // A link refuses to replace anything, even a file that appeared a moment ago.
+        match fs::hard_link(temporary, target) {
+            Ok(()) => {
+                let _ = fs::remove_file(temporary);
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err("output exists; pass --force to replace it".into());
+            }
+            // Some memory cards and network disks have no links.
+            Err(_) if target.exists() => {
+                return Err("output exists; pass --force to replace it".into());
+            }
+            Err(_) => {}
+        }
+    }
+    fs::rename(temporary, target).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// A name can give away what the file no longer does. Phones and chat programs put the date there.
+pub fn name_note(path: &Path) -> Option<Note> {
+    let name = path.file_stem()?.to_str()?;
+    let date = date_in(name)?;
+    Some(Note {
+        what: "file-name".into(),
+        says: format!(
+            "the name of the file still holds a date, {date}. Rename it, or use --rename"
+        ),
+    })
+}
+
+/// A date like 20260714 or 2026-07-14 inside a file name.
+fn date_in(name: &str) -> Option<String> {
+    let b = name.as_bytes();
+    let num = |at: usize, len: usize| -> Option<u32> {
+        let s = b.get(at..at + len)?;
+        s.iter()
+            .all(u8::is_ascii_digit)
+            .then(|| s.iter().fold(0, |a, d| a * 10 + u32::from(d - b'0')))
+    };
+    for at in 0..b.len() {
+        if at > 0 && b[at - 1].is_ascii_digit() {
+            continue;
+        }
+        let Some(y) = num(at, 4).filter(|y| (1990..2100).contains(y)) else {
+            continue;
+        };
+        let gap = usize::from(matches!(b.get(at + 4), Some(b'-' | b'_' | b'.' | b' ')));
+        let (Some(m), Some(d)) = (num(at + 4 + gap, 2), num(at + 6 + 2 * gap, 2)) else {
+            continue;
+        };
+        if (1..=12).contains(&m) && (1..=31).contains(&d) {
+            return Some(format!("{y}-{m:02}-{d:02}"));
+        }
+    }
+    None
+}
+
+// ----------------------------------------------------------------------------------------------
+// The same thing in the shape older callers use.
+// ----------------------------------------------------------------------------------------------
+
+/// Clean without the proof, straight to `dst`. Returns bytes removed. Prefer `clean_file`.
+pub fn strip(src: &Path, dst: &Path) -> Result<u64, String> {
+    let data = read(src).map_err(|e| e.to_string())?;
+    let size = data.len();
+    let out = clean::clean(data, &Options::default())?;
+    fs::write(dst, &out).map_err(|e| format!("{}: {e}", dst.display()))?;
+    Ok(size.saturating_sub(out.len()) as u64)
+}
+
+/// Clean, prove and move into place. Returns bytes removed, and `true` for the proof, because
+/// without the proof this is an error.
+pub fn strip_atomic(source: &Path, target: &Path) -> Result<(u64, bool), String> {
+    let how = How {
+        replace: true,
+        ..How::default()
+    };
+    clean_file(source, target, &how)
+        .map(|d| (d.removed(), true))
+        .map_err(|e| e.to_string())
+}
+
+/// Do two files hold the same pictures? Compares the compressed data and everything that decides
+/// how it is decoded, for every frame and at every bit depth.
 ///
 /// `None` means the comparison could not be made, which is not the same as `Some(false)`.
 pub fn pixels_identical(a: &Path, b: &Path) -> Option<bool> {
-    Some(pixel_digest(a)? == pixel_digest(b)?)
+    let pictures = |p: &Path| {
+        let look = look::look(&read(p).ok()?);
+        let list = wanted(&look, &Options::default());
+        (!list.is_empty()).then_some(list)
+    };
+    Some(pictures(a)? == pictures(b)?)
 }
 
-fn pixel_digest(path: &Path) -> Option<[u8; 32]> {
-    // Sniff the format from the bytes. `image::open` guesses from the extension, and the file this
-    // is asked about is usually the atomic temporary, whose extension is `.tmp`. That made every
-    // strip refuse itself with "pixel comparison unavailable", which is the correct refusal for
-    // the wrong reason: the check was broken, not the surgery.
-    let image = image::ImageReader::open(path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?;
-    let mut hasher = Sha256::new();
-    hasher.update(image.width().to_le_bytes());
-    hasher.update(image.height().to_le_bytes());
-    hasher.update(image.color().channel_count().to_le_bytes());
-    hasher.update(image.color().bytes_per_pixel().to_le_bytes());
-    hasher.update(image.to_rgba8().as_raw());
-    Some(hasher.finalize().into())
+/// Is there still a place in this file? For tools that write a file by other means.
+pub fn still_says_where(path: &Path) -> Result<Option<String>, String> {
+    let look = look::look(&read(path).map_err(|e| e.to_string())?);
+    Ok(look
+        .findings
+        .iter()
+        .find(|f| f.what == What::Location)
+        .map(|f| f.place.clone()))
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -107,24 +354,22 @@ fn absolute(p: &Path) -> PathBuf {
 /// A temporary file beside the target, so the eventual rename is on the same filesystem and is
 /// therefore atomic. A temp file in /tmp would make it a copy across devices, which is not.
 pub fn temporary_sibling(path: &Path, keep_extension: bool) -> Result<PathBuf, String> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
     let directory = absolute(path)
         .parent()
         .unwrap_or(Path::new("."))
         .to_path_buf();
-    let basename = path.file_name().and_then(|s| s.to_str()).unwrap_or("out");
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("out");
     let extension = path.extension().and_then(|e| e.to_str());
-    let prefix = if keep_extension { stem } else { basename };
     let suffix = match (keep_extension, extension) {
         (true, Some(ext)) => format!(".{ext}"),
         _ => ".tmp".to_string(),
     };
     // No tempfile crate: a counter plus process id plus O_EXCL is the same guarantee in ten lines.
-    for attempt in 0..4096u32 {
-        let candidate = directory.join(format!(
-            ".{prefix}.snitch-{}{attempt}{suffix}",
-            std::process::id()
-        ));
+    // The name of the photo is left out of it, so a long one cannot push it over the limit.
+    for _ in 0..4096u32 {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let candidate = directory.join(format!(".snitch-{}-{n}{suffix}", std::process::id()));
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -132,36 +377,27 @@ pub fn temporary_sibling(path: &Path, keep_extension: bool) -> Result<PathBuf, S
         {
             Ok(_) => return Ok(candidate),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("{}: {e}", candidate.display())),
+            Err(e) => return Err(format!("{}: {e}", directory.display())),
         }
     }
     Err("could not create a temporary file".into())
 }
 
-/// Strip into a sibling temp file, prove the pixels survived, then move it into place.
-///
-/// Nothing partial ever appears at the target: either the pixel check passes and the file is
-/// replaced in one operation, or the temporary is removed and the target is untouched.
-pub fn strip_atomic(source: &Path, target: &Path) -> Result<(u64, bool), String> {
-    let temporary = temporary_sibling(target, false)?;
-    let result = (|| {
-        let removed = strip(source, &temporary)?;
-        match pixels_identical(source, &temporary) {
-            Some(true) => {}
-            Some(false) => return Err("refusing to write output: pixels changed".into()),
-            None => return Err("refusing to write output: pixel comparison unavailable".into()),
-        }
-        copy_permissions(source, &temporary)?;
-        fs::rename(&temporary, target).map_err(|e| format!("{}: {e}", target.display()))?;
-        Ok((removed, true))
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn copy_permissions(from: &Path, to: &Path) -> Result<(), String> {
-    let metadata = fs::metadata(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    fs::set_permissions(to, metadata.permissions()).map_err(|e| format!("{}: {e}", to.display()))
+    #[test]
+    fn a_date_in_a_file_name_is_found() {
+        for (name, date) in [
+            ("IMG_20260714_182241", Some("2026-07-14")),
+            ("Screenshot 2026-07-14 at 18.22", Some("2026-07-14")),
+            ("PXL_20260714_182241123", Some("2026-07-14")),
+            ("20269914", None),
+            ("DSC01234", None),
+            ("holiday", None),
+        ] {
+            assert_eq!(date_in(name).as_deref(), date, "{name}");
+        }
+    }
 }

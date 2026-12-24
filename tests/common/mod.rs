@@ -133,3 +133,31 @@ impl Drop for TempDir {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+
+/// The files in `tests/samples` that can be cleaned. `letter.pdf` can only be read.
+pub const CLEANABLE: [&str; 17] = [
+    "photo.jpg",
+    "stereo.mpo",
+    "preview.jpg",
+    "ultra-hdr.jpg",
+    "motion.jpg",
+    "trailer.jpg",
+    "picture.png",
+    "cropped.png",
+    "picture.webp",
+    "moving.webp",
+    "moving.gif",
+    "scan.tif",
+    "photo.heic",
+    "picture.avif",
+    "drawing.svg",
+    "clip.mp4",
+    "phone.mov",
+];
+
+pub fn sample(name: &str) -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/samples")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
