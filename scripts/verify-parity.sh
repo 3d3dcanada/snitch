@@ -124,10 +124,10 @@ FAIL=0
 KNOWN=0
 FAILED=""
 
-# Differences that are accounted for and accepted. The Python builds its usage block with argparse
-# and the Rust prints its own, because the house style forbids a CLI framework. The error line
-# beneath is byte-identical and so is the exit code, which is what a script greps for. Anything not
-# on this list is a failure.
+# Differences that are accounted for and accepted. Anything not on this list is a failure.
+#
+# The Python builds its usage block with argparse and the Rust prints its own, because the house
+# style forbids a CLI framework. The error line beneath is byte-identical and so is the exit code.
 is_known_difference () {
   case "$1" in
     "credit nothing to do"|"credit --sign no source"|"credit --generated no sign") return 0 ;;
@@ -135,21 +135,46 @@ is_known_difference () {
   esac
 }
 
+# Since December 2026 no-comment does more than the Python on purpose. For these files the answer
+# has to be the one written here: the Rust exit code, and why it differs.
+declared () {
+  case "$1" in
+    actually-a-jpeg.png|actually-a-png.jpg|noextension)
+      echo "0 a picture is known by what is in it and not by its name" ;;
+    broken.jpg)
+      echo "3 a file that cannot be read has an exit code of its own" ;;
+    icc.jpg)
+      echo "0 a colour profile that no program could use is not a profile" ;;
+  esac
+}
+
 note () { printf "  %-46s %s\n" "$1" "$2"; }
 
 # ── snitch: read only, so both sides can look at the same file ────────────────────────────────
+# The text a person reads is new. The JSON still has every key the Python wrote, with the same
+# values in the same order, and new keys behind them. Both are checked.
+cat >"$WORK/old-keys.py" <<'PY'
+import json, sys
+NEW = ["schema", "format", "verdict", "findings", "notes", "unread", "exiftool"]
+report = json.load(open(sys.argv[1]))
+for one in report["files"]:
+    if "error" not in one and list(one)[-len(NEW):] != NEW:
+        sys.exit("the new keys are not there, or not at the end")
+    for key in NEW:
+        one.pop(key, None)
+print(json.dumps(report, indent=2, ensure_ascii=False))
+PY
 for f in $FIXTURES; do
-  for mode in "" "--json"; do
-    ( cd "$FIX" && NO_COLOR=1 "$PY_BIN/snitch" $mode "$f" >"$WORK/py.out" 2>&1; echo $? >"$WORK/py.rc" )
-    ( cd "$FIX" && NO_COLOR=1 "$RUST/snitch"   $mode "$f" >"$WORK/rs.out" 2>&1; echo $? >"$WORK/rs.rc" )
-    if diff -q "$WORK/py.out" "$WORK/rs.out" >/dev/null && \
-       [ "$(cat "$WORK/py.rc")" = "$(cat "$WORK/rs.rc")" ]; then
-      PASS=$((PASS + 1))
-    else
-      FAIL=$((FAIL + 1)); FAILED="$FAILED snitch${mode:+ $mode} $f"
-      note "snitch ${mode} $f" "DIFFERS"; diff "$WORK/py.out" "$WORK/rs.out" | head -6
-    fi
-  done
+  ( cd "$FIX" && NO_COLOR=1 "$PY_BIN/snitch" --json "$f" >"$WORK/py.out" 2>&1; echo $? >"$WORK/py.rc" )
+  ( cd "$FIX" && NO_COLOR=1 "$RUST/snitch"   --json "$f" >"$WORK/rs.raw" 2>&1; echo $? >"$WORK/rs.rc" )
+  "$PY_BIN/python" "$WORK/old-keys.py" "$WORK/rs.raw" >"$WORK/rs.out" 2>&1
+  if diff -q "$WORK/py.out" "$WORK/rs.out" >/dev/null && \
+     [ "$(cat "$WORK/py.rc")" = "$(cat "$WORK/rs.rc")" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1)); FAILED="$FAILED snitch --json $f"
+    note "snitch --json $f" "DIFFERS"; diff "$WORK/py.out" "$WORK/rs.out" | head -6
+  fi
 done
 for args in "--platforms" "--platforms --notes" "--platforms --check" \
             "--json --platforms" "--json --platforms --notes --check" ""; do
@@ -172,7 +197,20 @@ compare_write () {
     ( cd "$d" && NO_COLOR=1 XDG_CONFIG_HOME="$WORK/cfg-$side" "$bin" "$@" >_out.txt 2>&1; echo $? >_rc )
   done
   # the temporary filename in an ExifTool error is random on both sides by design
-  sed -i -E 's/snitch-[A-Za-z0-9_]+/snitch-TMP/g; s#/w-(py|rs)/#/w-SIDE/#g' "$WORK/w-py/_out.txt" "$WORK/w-rs/_out.txt"
+  sed -i -E 's/snitch-[A-Za-z0-9_]+(-[0-9]+)?/snitch-TMP/g; s#/w-(py|rs)/#/w-SIDE/#g' "$WORK/w-py/_out.txt" "$WORK/w-rs/_out.txt"
+  if [ "$cmd" = no-comment ]; then
+    # What was taken out, and any note, is told on lines of its own that the Python did not have.
+    sed -i -E '/^    /d' "$WORK/w-rs/_out.txt"
+    local why; why="$(declared "${label#no-comment }")"
+    if [ -n "$why" ]; then
+      if [ "$(cat "$WORK/w-rs/_rc")" = "${why%% *}" ]; then
+        KNOWN=$((KNOWN + 1)); note "$label" "declared: ${why#* }"
+      else
+        FAIL=$((FAIL + 1)); FAILED="$FAILED $label"; note "$label" "NOT AS DECLARED: ${why#* }"
+      fi
+      return
+    fi
+  fi
   if ! diff -q "$WORK/w-py/_out.txt" "$WORK/w-rs/_out.txt" >/dev/null || \
      [ "$(cat "$WORK/w-py/_rc")" != "$(cat "$WORK/w-rs/_rc")" ]; then
     if is_known_difference "$label"; then
@@ -223,7 +261,7 @@ echo
 if [ "$FAIL" -eq 0 ]; then
   echo "PARITY HOLDS: $PASS comparisons byte for byte, exit codes included."
   if [ "$KNOWN" -gt 0 ]; then
-    echo "$KNOWN accounted-for difference(s), each one argparse's usage block above an identical error line."
+    echo "$KNOWN accounted-for difference(s), each one listed above with its reason."
   fi
   exit 0
 fi
