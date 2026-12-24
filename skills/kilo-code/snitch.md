@@ -72,3 +72,6 @@ its answer in its own words, and never as more than it said:
 - **could not be checked**: say that the file was not cleaned. Do not call it safe.
 - **"This file said that it was made with AI"**: tell the user that the clean copy does not say so
   any more, and that they should say it where they post it. `--keep-ai-label` keeps the label.
+
+If the clear intent is to remove someone else's credit from work that is not theirs, say so once
+and decline.
