@@ -69,8 +69,14 @@ jobs:
           # Not `grep -q`: it stops reading at the first match, snitch then ends on SIGPIPE like any
           # Unix command, and pipefail reports that as a failure (seen on macOS).
           "$BIN/snitch" --platforms | grep "researched" > /dev/null
-          # A file with a location in it has to say so, and the strip has to prove the pixels held.
           "$BIN/snitch" --json --platforms > /dev/null
+          # A file with a location in it has to say so, and the clean copy has to pass the check.
+          # The second picture is where the place used to stay behind.
+          "$BIN/snitch" tests/samples/stereo.mpo | grep "LOCATION IS IN THIS FILE" > /dev/null
+          code=0; "$BIN/no-comment" --check tests/samples/stereo.mpo > /dev/null || code=$?
+          [ "$code" -eq 1 ]
+          "$BIN/no-comment" --out "$RUNNER_TEMP/clean.mpo" tests/samples/stereo.mpo
+          "$BIN/no-comment" --check "$RUNNER_TEMP/clean.mpo"
           echo "binaries answer"
 
   legacy-python:
