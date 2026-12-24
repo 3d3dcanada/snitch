@@ -11,6 +11,8 @@
 //! On top of that a sweep looks for the signatures of metadata in every byte that was not read as
 //! metadata, picture data included, so a block in a place nobody expected still turns up.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 
 use crate::kind::{Kind, Sniffed, sniff};
@@ -349,7 +351,7 @@ struct Area<'a> {
     depth: u8,
     claims: Vec<(usize, usize, Claim)>,
     /// Where the pictures start that a reader went through, so the sweep does not count them twice.
-    starts: Vec<usize>,
+    starts: BTreeSet<usize>,
 }
 
 impl<'a> Area<'a> {
@@ -360,7 +362,7 @@ impl<'a> Area<'a> {
             place: place.to_string(),
             depth,
             claims: Vec::new(),
-            starts: Vec::new(),
+            starts: BTreeSet::new(),
         }
     }
 

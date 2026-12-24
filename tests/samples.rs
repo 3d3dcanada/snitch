@@ -159,3 +159,86 @@ fn exiftool_agrees_that_nothing_is_left() {
         }
     }
 }
+
+#[test]
+fn the_rotation_stays_and_needs_no_other_program() {
+    // An empty PATH: no ExifTool, no c2patool. This is what a fresh Windows machine looks like.
+    let dir = TempDir::new("rotation");
+    // Orientation 6 as a TIFF tag: number 0x0112, a short, one of them, value 6.
+    let big = [1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6];
+    let little = [0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0];
+    for name in [
+        "photo.jpg",
+        "ultra-hdr.jpg",
+        "picture.png",
+        "picture.webp",
+        "scan.tif",
+    ] {
+        let (from, to) = (dir.path(name), dir.path(&format!("clean-{name}")));
+        std::fs::write(&from, sample(name)).unwrap();
+        let run = |bin: &str, args: &[&std::path::Path]| {
+            std::process::Command::new(bin)
+                .args(args)
+                .env("PATH", &dir.0)
+                .env("HOME", &dir.0)
+                .env("USERPROFILE", &dir.0)
+                .env("NO_COLOR", "1")
+                .output()
+                .expect("run")
+        };
+        let out = run(
+            env!("CARGO_BIN_EXE_no-comment"),
+            &["-o".as_ref(), to.as_ref(), from.as_ref()],
+        );
+        assert!(
+            out.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let clean = std::fs::read(&to).unwrap();
+        let kept = clean.windows(10).any(|w| w == big || w == little);
+        assert!(kept, "{name} lost its rotation");
+
+        let report = run(env!("CARGO_BIN_EXE_snitch"), &[from.as_ref()]);
+        let text = String::from_utf8_lossy(&report.stdout);
+        assert!(text.contains("48.85840, 2.29450"), "{name}: {text}");
+    }
+}
+
+#[test]
+fn colours_stay_unless_asked() {
+    for name in ["photo.jpg", "picture.png", "picture.webp", "picture.avif"] {
+        let profile = |options: &Options| {
+            let out = clean(sample(name), options).expect(name);
+            // In a PNG the profile is compressed, so there its chunk is looked for.
+            holds(&out, b"acsp") || holds(&out, b"iCCP")
+        };
+        assert!(
+            profile(&Options::default()),
+            "{name} lost its colour profile"
+        );
+        let without = Options {
+            drop_profile: true,
+            ..Options::default()
+        };
+        assert!(!profile(&without), "{name} kept the colour profile");
+    }
+}
+
+#[test]
+fn the_index_of_a_cleaned_photo_points_at_its_pictures() {
+    // Positions in an MPF index count from inside the index itself, which is easy to get wrong.
+    for name in ["stereo.mpo", "ultra-hdr.jpg"] {
+        let out = clean(sample(name), &Options::default()).expect(name);
+        let at = out.windows(4).position(|w| w == b"MPF\0").expect(name) + 4;
+        let number = |p: usize| u32::from_be_bytes(out[p..p + 4].try_into().unwrap()) as usize;
+        let entries = at + number(at + 8 + 2 + 24 + 8);
+        let (size, offset) = (number(entries + 16 + 4), number(entries + 16 + 8));
+        assert_eq!(number(entries + 4) + size, out.len(), "{name}");
+        assert_eq!(
+            &out[at + offset..at + offset + 3],
+            [0xFF, 0xD8, 0xFF],
+            "{name}"
+        );
+    }
+}
