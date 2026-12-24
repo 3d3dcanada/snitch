@@ -150,6 +150,12 @@ fn places(
             take(index)?;
             let from = start.checked_add(take(offset)?).ok_or_else(bad)?;
             let len = take(length)?;
+            // ExifTool empties a metadata item by writing length zero. By the letter that means
+            // "all the rest", so for a picture it stays a reason to refuse.
+            let meta = |i: &Item| !PICTURES.contains(&&i.kind) && &i.kind != b"tmap";
+            if len == 0 && length > 0 && count > 1 && items.get(&id).is_some_and(meta) {
+                continue;
+            }
             let from = match (method, idat) {
                 (0, _) => from,
                 (1, Some(b)) => b.body.checked_add(from).ok_or_else(bad)?,
@@ -430,8 +436,18 @@ fn sort(
             b"Exif" => {
                 // Four bytes say where the block starts, counted from behind them.
                 let skip = be32(&bytes, 0).unwrap_or(0) as usize;
-                let block = bytes.get(4usize.saturating_add(skip)..).unwrap_or_default();
+                let start = 4usize.saturating_add(skip).min(bytes.len());
+                let block = &bytes[start..];
                 let block = block.strip_prefix(b"Exif\0\0").unwrap_or(block);
+                let gap = bytes.get(4..start).unwrap_or_default();
+                if gap != b"Exif\0\0" && !all_zero(gap) {
+                    ctx.find(
+                        What::HiddenData,
+                        "bytes in front of the metadata block",
+                        &format!("{} bytes", gap.len()),
+                        &area.at("EXIF"),
+                    );
+                }
                 if !all_zero(&bytes) {
                     tiff::block(ctx, block, &area.at("EXIF"));
                 }
