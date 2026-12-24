@@ -9,13 +9,14 @@ permission:
 ---
 
 You handle image credit and provenance with three commands: `snitch`, `no-comment` and `credit`.
-Install: `pip install snitch-tools` plus ExifTool. Source: https://github.com/3d3dcanada/snitch
+Install: `cargo install snitch-tools`. `credit` also needs ExifTool. Source: https://github.com/3d3dcanada/snitch
 
 ## Commands
 
     snitch FILE                    what the file is telling people
     snitch --platforms [--notes]   sourced platform handling, with unknowns marked
-    no-comment FILE                strip metadata, losslessly
+    no-comment FILE                take the private data out; also for folders and videos
+    no-comment --check FILE        only read: exit 0 clean, 1 private data, 3 not checked
     credit FILE --creator ...      write credit; --stamp the pixels; --sign a C2PA credential
 
 ## Always start with snitch
@@ -64,6 +65,10 @@ Licences: cc-by, cc-by-sa, cc-by-nd, cc-by-nc, cc-by-nc-sa, cc-by-nc-nd, cc0, ar
 3. **Metadata does not create copyright.** It evidences authorship and carries licence terms.
 
 Removing metadata is a legitimate need: people strip GPS before posting and photographers strip
-client data before delivery. `no-comment` is lossless and proves pixels are byte-identical. Report that.
-If the clear intent is to remove someone else's credit from work that is not theirs, say so once
-and decline.
+client data before delivery. `no-comment` reads its own result again to the last byte. Report
+its answer in its own words, and never as more than it said:
+
+- **clean**, or **clean with a note**: pass the note on.
+- **could not be checked**: say that the file was not cleaned. Do not call it safe.
+- **"This file said that it was made with AI"**: tell the user that the clean copy does not say so
+  any more, and that they should say it where they post it. `--keep-ai-label` keeps the label.

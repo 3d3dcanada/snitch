@@ -5,14 +5,15 @@ description: Find out what an image is telling people, strip it, or put creator 
 
 # snitch, no-comment, credit
 
-Three commands, one job each. Install: `pip install snitch-tools` plus ExifTool.
+Three commands, one job each. Install: `cargo install snitch-tools`. `credit` also needs ExifTool.
 Source: https://github.com/3d3dcanada/snitch
 
 | | |
 |---|---|
 | `snitch FILE` | what the file is telling people: GPS, camera, credit, C2PA, AI provenance |
 | `snitch --platforms` | sourced platform metadata-handling research, with unknowns marked |
-| `no-comment FILE` | strip metadata, losslessly, proving the pixels do not change |
+| `no-comment FILE` | take the private data out of a picture, a video or a whole folder. The pixels do not change |
+| `no-comment --check FILE` | only read. Exit code 0 clean, 1 private data found, 3 could not be checked |
 | `credit FILE --creator ...` | write credit in, `--stamp` into the pixels, `--sign` a C2PA credential |
 
 ## Start here, always
@@ -78,8 +79,13 @@ Licence presets: `cc-by`, `cc-by-sa`, `cc-by-nd`, `cc-by-nc`, `cc-by-nc-sa`, `cc
 ## When someone wants metadata removed
 
 Legitimate and common: people strip GPS before posting, photographers strip client data before
-delivery. `no-comment` is lossless and proves the pixels are byte-identical. Report that proof, it
-is the reassuring part.
+delivery. `no-comment` reads its own result again to the last byte. Report
+its answer in its own words, and never as more than it said:
+
+- **clean**, or **clean with a note**: pass the note on.
+- **could not be checked**: say that the file was not cleaned. Do not call it safe.
+- **"This file said that it was made with AI"**: tell the user that the clean copy does not say so
+  any more, and that they should say it where they post it. `--keep-ai-label` keeps the label.
 
 If the intent is clearly to remove someone else's credit from work that is not theirs, say so once
 and do not do it.
