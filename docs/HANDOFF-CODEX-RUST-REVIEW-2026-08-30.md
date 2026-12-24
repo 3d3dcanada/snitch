@@ -4,7 +4,7 @@
 **Subject:** `github.com/3d3dcanada/snitch`, branch `rust-port`, pull request #1
 **Mode:** Review and report. Do not merge, tag, publish, deploy, or push to `main`. You may create
 a branch and commit fixes only if Section 9 tells you to, and only there.
-**Authority:** Ken, 2026-08-30: *"give me a prompt for Codex to go over this and ensure that the
+**Authority:** the owner, 2026-08-30: *"give me a prompt for Codex to go over this and ensure that the
 Rust is built properly."* The port was written by Claude in one session. Nobody else has read it.
 
 **This is a code review of our own software.** The sections below ask you to exercise the file
@@ -17,7 +17,7 @@ own and are about to publish, not work against anybody's system.
 ## Copy/paste invocation
 
 ~~~text
-Read /home/wess/snitch/docs/HANDOFF-CODEX-RUST-REVIEW-2026-08-30.md in full, then perform an
+Read ~/snitch/docs/HANDOFF-CODEX-RUST-REVIEW-2026-08-30.md in full, then perform an
 engineering review of the SNITCH Rust port on branch rust-port. This is our own codebase and the
 author is asking you to check their work, so treat every claim in Section 3 as unproven and
 reproduce it yourself. Build it, run the gates, exercise the file parsers with malformed and
@@ -26,7 +26,7 @@ block, confirm the MCP server handles ill-formed requests without corrupting its
 and judge the whole thing against the house Rust style at ~/.claude/skills/rust-for-this-machine.
 Section 4 lists deviations the author already knows about; judge whether each was the right call
 rather than re-finding them. Do not merge, tag, publish or modify main. Save a dated report at
-/home/wess/snitch/docs/REVIEW-CODEX-RUST-2026-08-30.md with exact commands, exact output, findings
+~/snitch/docs/REVIEW-CODEX-RUST-2026-08-30.md with exact commands, exact output, findings
 by severity, and a verdict.
 ~~~
 
@@ -58,8 +58,8 @@ diffed against.
 ## 2 · Required state check, before anything else
 
 ```bash
-git -C /home/wess/snitch status --short --branch
-git -C /home/wess/snitch log --oneline main..rust-port
+git -C ~/snitch status --short --branch
+git -C ~/snitch log --oneline main..rust-port
 gh -R 3d3dcanada/snitch pr view 1 --json state,mergeable,headRefOid
 gh -R 3d3dcanada/snitch run list --branch rust-port --limit 5
 rustc --version && cargo --version
@@ -301,15 +301,15 @@ State these as gaps in your report rather than assuming they work.
 
 ## 7 · Hard rules for this review
 
-- **Do not merge, tag, publish, or push to `main`.** The release is Ken's call.
+- **Do not merge, tag, publish, or push to `main`.** The release is the owner's call.
 - **Do not publish to crates.io or PyPI.** Both are outward-facing and effectively irreversible.
 - **Do not delete `legacy/python/`.** It is the specification. If you find the Rust and the Python
   disagree, the Python is presumed right until argued otherwise.
 - **Do not add a dependency** without measuring its tree and arguing for it the way `Cargo.toml`
   argues for the seven that are there.
 - **Do not introduce async, a web framework, or a CLI framework.** If you believe one is warranted,
-  bring the measured cost and let Ken decide.
-- **Do not touch `/home/wess/3d3d-site`.** Another agent owns it. The web-side audit findings
+  bring the measured cost and let the owner decide.
+- **Do not touch `~/3d3d-site`.** Another agent owns it. The web-side audit findings
   (LIVE-1, LIVE-2, P1-2, the `/snitch` footer) are theirs.
 - **No em dashes** in anything you write.
 - **Do not report a gate as clean that you did not run**, and name the environment you ran it in.
@@ -319,7 +319,7 @@ State these as gaps in your report rather than assuming they work.
 
 ## 8 · Deliverable
 
-Save `/home/wess/snitch/docs/REVIEW-CODEX-RUST-2026-08-30.md` containing:
+Save `~/snitch/docs/REVIEW-CODEX-RUST-2026-08-30.md` containing:
 
 1. **Verdict:** ship, ship with the listed fixes, or do not ship. One line, at the top.
 2. The state you observed, and the environment every command ran in.
@@ -339,11 +339,11 @@ Save `/home/wess/snitch/docs/REVIEW-CODEX-RUST-2026-08-30.md` containing:
 
 ## 9 · If you are asked to fix rather than only report
 
-Only if Ken says so explicitly.
+Only if the owner says so explicitly.
 
 - Branch from `rust-port`, never from `main`.
 - One finding per commit, with the reproduction in the message.
 - Every fix carries a test that fails before it and passes after.
 - Re-run the full parity harness after every change. If a fix breaks byte-identical output with the
-  Python, that is a finding in itself and needs Ken, because the Python is the specification.
+  Python, that is a finding in itself and needs the owner, because the Python is the specification.
 - All gates green in both environments before you hand it back: with c2patool, and without.

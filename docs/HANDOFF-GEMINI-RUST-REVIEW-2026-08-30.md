@@ -14,14 +14,14 @@ before it tested anything. **Nobody has read this code who did not write it.**
 ## Copy/paste invocation
 
 ~~~text
-Read /home/wess/snitch/docs/HANDOFF-GEMINI-RUST-REVIEW-2026-08-30.md in full, then independently
+Read ~/snitch/docs/HANDOFF-GEMINI-RUST-REVIEW-2026-08-30.md in full, then independently
 review the SNITCH Rust port on branch rust-port. This is our own software, about to be published,
 and the author reviewed their own work, so what is wanted from you is the read they could not do.
 Section 3 is where your value is: read the code rather than only run it, because everything found
 so far was found by running things. Section 2 lists what has already been checked so you do not
 repeat it. Report and propose diffs only; do not apply changes, do not commit, do not merge, do
-not tag, do not publish, and do not touch main or /home/wess/3d3d-site. Save your report at
-/home/wess/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md with findings by severity, a proposed diff
+not tag, do not publish, and do not touch main or ~/3d3d-site. Save your report at
+~/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md with findings by severity, a proposed diff
 for each, and a verdict.
 ~~~
 
@@ -46,7 +46,7 @@ Read before the code:
 Get oriented, then form your own view:
 
 ```bash
-git -C /home/wess/snitch log --oneline main..rust-port
+git -C ~/snitch log --oneline main..rust-port
 cargo build --release --locked && cargo test && cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
@@ -178,7 +178,7 @@ ZWNJ.
 ## 4 · Rules
 
 - **Report and propose. Do not apply, commit, merge, tag or publish.**
-- Do not touch `main`, and do not touch `/home/wess/3d3d-site`, which another agent owns.
+- Do not touch `main`, and do not touch `~/3d3d-site`, which another agent owns.
 - Do not add a dependency in a proposal without measuring its tree with `cargo tree`.
 - Do not propose async, a web framework or a CLI framework without the measured cost, and expect it
   to be refused.
@@ -193,7 +193,7 @@ ZWNJ.
 
 ## 5 · Deliverable
 
-`/home/wess/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md`, containing:
+`~/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md`, containing:
 
 1. **Verdict** on one line at the top: ship, ship with the listed fixes, or do not ship.
 2. The state you observed and the environment you ran in.

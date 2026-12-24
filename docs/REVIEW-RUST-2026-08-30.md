@@ -26,7 +26,7 @@ It also did no damage, which was checked rather than assumed:
 
 ```
 $ git worktree list
-/home/wess/snitch          [rust-port]
+~/snitch          [rust-port]
 /tmp/snitch-codex-current  (detached HEAD)
 $ git log --oneline main -1        b773c5a   (unchanged)
 $ git log --oneline origin/main -1 b773c5a   (unchanged)

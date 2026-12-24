@@ -10,28 +10,28 @@ Part B should say about the software.
 ## Copy/paste invocation
 
 ~~~text
-Read /home/wess/snitch/docs/HANDOFF-GEMINI-2026-08-30.md in full, then do Part A and Part B in that
+Read ~/snitch/docs/HANDOFF-GEMINI-2026-08-30.md in full, then do Part A and Part B in that
 order.
 
 Part A: independently review the SNITCH Rust port on branch rust-port, following
-/home/wess/snitch/docs/HANDOFF-GEMINI-RUST-REVIEW-2026-08-30.md. The author reviewed their own
+~/snitch/docs/HANDOFF-GEMINI-RUST-REVIEW-2026-08-30.md. The author reviewed their own
 work, so what is wanted is the read they could not do: read the code rather than only run it,
 because everything found so far was found by running things. Report and propose diffs only. Do not
-apply, commit, merge, tag or publish anything in /home/wess/snitch. Save the report at
-/home/wess/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md.
+apply, commit, merge, tag or publish anything in ~/snitch. Save the report at
+~/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md.
 
-Part B: build the SNITCH developer hub on the /snitch page in /home/wess/3d3d-site, following Part
+Part B: build the SNITCH developer hub on the /snitch page in ~/3d3d-site, following Part
 B of the handoff. That repository has deployed but uncommitted work from a previous session in its
 working tree: do not disturb it, and commit only files you create or change yourself. Obey
-3d3d-site's AGENTS.md and CLAUDE.md, verify at 390px and desktop in Ken's Brave through
-claude-in-chrome and never Playwright, and do not deploy. Ken reviews before it ships.
+3d3d-site's AGENTS.md and CLAUDE.md, verify at 390px and desktop in the owner's Brave through
+claude-in-chrome and never Playwright, and do not deploy. The owner reviews before it ships.
 ~~~
 
 ---
 
 # Part A · Review the Rust
 
-The work order is `/home/wess/snitch/docs/HANDOFF-GEMINI-RUST-REVIEW-2026-08-30.md`. Read it in
+The work order is `~/snitch/docs/HANDOFF-GEMINI-RUST-REVIEW-2026-08-30.md`. Read it in
 full. In short:
 
 - The code was written by Claude in one session and then reviewed by Claude, which is worth less
@@ -42,9 +42,9 @@ full. In short:
   read: 70 `as` casts and the layout arithmetic in `stamp.rs`, three `expect`s, the one `unsafe`
   block and whether its safety comment is true, the C2PA logic against the published specification,
   the MCP schemas against the current spec, and the tests as an artefact.
-- **Report and propose. Do not apply.** Diffs go back to Ken, who decides.
+- **Report and propose. Do not apply.** Diffs go back to the owner, who decides.
 
-Deliverable: `/home/wess/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md`.
+Deliverable: `~/snitch/docs/REVIEW-GEMINI-RUST-2026-08-30.md`.
 
 ---
 
@@ -110,12 +110,12 @@ command line tool uploads a file, because it does not, and neither does the web 
 must not have to scroll past a developer section to reach the drop zone. Read
 `app/snitch/Panel.tsx` and `app/routes/snitch.tsx` before deciding where the seam is.
 
-Ken rejected a stacked page of separate tools once already, which is why the panel exists in the
+The owner rejected a stacked page of separate tools once already, which is why the panel exists in the
 shape it does. Do not undo that.
 
 ## B5 · The rules that bind this work
 
-`/home/wess/3d3d-site/AGENTS.md` and `CLAUDE.md` are binding. Read both in full. The ones that will
+`~/3d3d-site/AGENTS.md` and `CLAUDE.md` are binding. Read both in full. The ones that will
 bite you:
 
 - **Never a white card with a hard shadow. Never a dark bordered card grid on a moody ground.**
@@ -126,7 +126,7 @@ bite you:
   pills.
 - **No em dashes anywhere.** Full stop, colon, comma or middle dot.
 - **Never invent proof.** Every claim traces to something real and checkable, or it does not ship.
-- **Verify at 390px AND desktop in Ken's Brave through `claude-in-chrome`. Never Playwright, never
+- **Verify at 390px AND desktop in the owner's Brave through `claude-in-chrome`. Never Playwright, never
   headless Chrome.** A screenshot of each, or it is not verified.
 - `npm run typecheck` and `npm run build` must be clean before you call anything done.
 
@@ -147,20 +147,20 @@ port; do not assume 8835 is yours.
 
 ## B7 · Definition of done
 
-- The hub renders at `/snitch`, below the tool, at 390px and at desktop, screenshotted in Ken's
+- The hub renders at `/snitch`, below the tool, at 390px and at desktop, screenshotted in the owner's
   Brave through `claude-in-chrome`.
 - Every link resolves. Open each one.
 - The MCP config block copies to the clipboard and is valid JSON when pasted.
 - No download button unless a release exists behind it, and if one does, the file it points at
   downloads.
 - `npm run typecheck` and `npm run build` clean, output pasted.
-- **Not deployed.** Ken reviews first. `npm run deploy` is his call, not yours.
+- **Not deployed.** The owner reviews first. `npm run deploy` is his call, not yours.
 - Your own files committed on a branch, named explicitly, with the 427 pre-existing changes
   untouched and still showing in `git status`.
 
 ## B8 · Report
 
-Append a Part B section to your report, or write `/home/wess/3d3d-site/docs/EVIDENCE-2026-08-30-snitch-developer-hub.md`, containing:
+Append a Part B section to your report, or write `~/3d3d-site/docs/EVIDENCE-2026-08-30-snitch-developer-hub.md`, containing:
 
 1. What you built and where it sits in the page.
 2. The two screenshots, 390px and desktop.

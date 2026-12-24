@@ -1,6 +1,6 @@
 # SNITCH · Board to finished
 
-> **SUPERSEDED IN PART, 2026-08-30.** Ken: *"This needs to be built in Rust, period."* The Python
+> **SUPERSEDED IN PART, 2026-08-30.** The owner: *"This needs to be built in Rust, period."* The Python
 > was the wrong language for this machine and nobody, including this board, had said so. Everything
 > below that concerned the Python package is now history: the tool is Rust, at the root of the
 > repository, and the Python is kept verbatim in `legacy/python/` as the specification the port is
@@ -25,15 +25,15 @@ Read the audit first. Every claim below traces to a numbered finding in it. Noth
 | S02 | Python floor and MCP shape | decision taken below | **DONE 2026-08-30** |
 | S03 | `snitch-mcp` stdio server | S02 | **DONE 2026-08-30**, five tools not four |
 | S04 | Port the text scanner to Python | S02 | **DONE 2026-08-30** |
-| S05 | Publish `snitch-tools` and cut a release | Ken, decision 3 | **OPEN, needs his yes** |
+| S05 | Publish `snitch-tools` and cut a release | The owner, decision 3 | **OPEN, needs his yes** |
 | S06 | README with host-verified MCP setup | S03 | **DONE 2026-08-30** |
 | S07 | Web developer hub | S05, and the 3d3d-site owner | BLOCKED |
 | S08 | Per-run integrity proof in the web Scrub | 3d3d-site owner | BLOCKED |
 | S09 | Turn off Cloudflare beacon injection | 3d3d-site owner | HANDOFF, not ours |
-| S10 | Platform round-trips | Ken's own forty minutes | OPEN, his time |
+| S10 | Platform round-trips | The owner's own forty minutes | OPEN, his time |
 
-Everything inside `/home/wess/snitch` is finished and proved. What is left needs either Ken, because
-publishing is outward-facing and irreversible, or the agent that owns `/home/wess/3d3d-site`.
+Everything inside `~/snitch` is finished and proved. What is left needs either the owner, because
+publishing is outward-facing and irreversible, or the agent that owns `~/3d3d-site`.
 
 **The working tree is uncommitted.** Nothing was committed, pushed or published.
 
@@ -87,7 +87,7 @@ about what a piece of text contains.
 ## WO-S01 · Truthful install, and report PNG text chunks
 
 **Status:** DONE 2026-08-30
-**Repo:** `/home/wess/snitch` only. `/home/wess/3d3d-site` was not touched.
+**Repo:** `~/snitch` only. `~/3d3d-site` was not touched.
 **Closes:** P0-1, P1-1, P1-5, P2-3
 
 The full scope, DoD and out-of-scope list are in section 10 of the audit. In short:
@@ -151,12 +151,12 @@ The whole difficulty is one thing: stripping `‌` and `‍` indiscriminately de
 
 ## WO-S05 · Publish and release
 
-**Status:** OPEN. The one thing here that needs Ken.
+**Status:** OPEN. The one thing here that needs the owner.
 **Closes:** P0-1 completely, and P0-2
 
 `snitch-tools` on PyPI returns 404 today. `/repos/3d3dcanada/snitch/releases` and `/tags` both return `[]`. Until both change, no download button and no `pip install` line may appear on the public site.
 
-**DoD:** the PyPI page resolves, `pip install snitch-tools` works in a clean venv on a machine that is not this one, and a tagged GitHub release exists. Requires Ken's explicit yes to publish. Publishing is not covered by any standing authorization.
+**DoD:** the PyPI page resolves, `pip install snitch-tools` works in a clean venv on a machine that is not this one, and a tagged GitHub release exists. Requires the owner's explicit yes to publish. Publishing is not covered by any standing authorization.
 
 ---
 
@@ -208,7 +208,7 @@ The outcome is right, the mechanism is accidental. The tag is still injected on 
 
 ## WO-S10 · Platform round-trips
 
-**Status:** OPEN, Ken's own time
+**Status:** OPEN, the owner's own time
 
 Every row of the survival table is marked unverified inference, honestly, at `snitch/survival.py:6`, dated `RESEARCHED = "2026-08-25"`. One test file through each platform turns the table into the only measured data in this niche. An agent cannot do this: it needs real accounts and real uploads.
 
@@ -228,7 +228,7 @@ Two of Gemini's items are already done and must not be rebuilt.
 
 Not this board's work, but it is open and it is about SNITCH, so it should not go missing:
 
-- The `/snitch` footer defect. `docs/HANDOFF-CODEX-2026-08-27.md:173-174`, Ken: "our footer looks like shit on that page." `CODEX-REPORT-2026-08-27.md:151-153` says E4 was deliberately left uninspected because the owning file was off limits. Still open, still needs its owner.
+- The `/snitch` footer defect. `docs/HANDOFF-CODEX-2026-08-27.md:173-174`, the owner: "our footer looks like shit on that page." `CODEX-REPORT-2026-08-27.md:151-153` says E4 was deliberately left uninspected because the owning file was off limits. Still open, still needs its owner.
 - `docs/AUDIT-1-CODEX-FINDINGS.md`, 19 findings with 4 critical, has no completion report. `docs/SNITCH-FIX-REPORT.md`, the deliverable named in `WO-SNITCH-FIX-PASS.md:35`, does not exist. Verify each finding against current code before acting: a prior session found two of three findings in `docs/AUDIT-2-FINDINGS.md` to be plainly wrong when checked.
 
 

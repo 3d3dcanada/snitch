@@ -1,58 +1,58 @@
 # Claude Work Order: Independent SNITCH Audit and Implementation Readiness
 
 **Prepared:** 2026-08-29  
-**Mode:** Audit and handoff only. Do not implement, commit, push, deploy, alter runtime configuration, or publish anything in this pass. Save your report as a new dated document in `/home/wess/snitch/docs/`; leave application code unchanged.  
+**Mode:** Audit and handoff only. Do not implement, commit, push, deploy, alter runtime configuration, or publish anything in this pass. Save your report as a new dated document in `~/snitch/docs/`; leave application code unchanged.  
 **Authority:** The user requested a second independent audit after Gemini's review. This does not authorize Gemini's two proposed implementation packages.
 
 ## Copy/paste invocation
 
 ~~~text
-Read /home/wess/snitch/docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md in full, then independently audit the current SNITCH Python package and 3d3d-site SNITCH web app against /home/wess/snitch/docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md. Audit only: do not edit implementation files, commit, push, deploy, or claim unobserved browser/live behavior. Re-run every feasible gate, actively try to disprove privacy, integrity, C2PA, packaging, MCP, and routing claims, and save a dated evidence-backed report in /home/wess/snitch/docs/. Start with the required state and project-rule checks in the handoff. Report exact commands, outputs, findings by severity, unverified gaps, and a single safe next work order.
+Read ~/snitch/docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md in full, then independently audit the current SNITCH Python package and 3d3d-site SNITCH web app against ~/snitch/docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md. Audit only: do not edit implementation files, commit, push, deploy, or claim unobserved browser/live behavior. Re-run every feasible gate, actively try to disprove privacy, integrity, C2PA, packaging, MCP, and routing claims, and save a dated evidence-backed report in ~/snitch/docs/. Start with the required state and project-rule checks in the handoff. Report exact commands, outputs, findings by severity, unverified gaps, and a single safe next work order.
 ~~~
 
 ## Purpose and source material
 
 Audit whether Gemini's proposal is technically sound and whether either requested package already exists. Treat all of these as inputs rather than proof:
 
-1. `/home/wess/snitch/docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md` is Gemini's untracked proposal. Do not overwrite it. It asks for:
+1. `~/snitch/docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md` is Gemini's untracked proposal. Do not overwrite it. It asks for:
    - Python stdio MCP tools: `snitch_inspect`, `snitch_strip_metadata`, `snitch_add_credit`, `snitch_verify_c2pa`, and `snitch_clean_text`.
    - `snitch-mcp` and `snitch mcp`, MCP tests, clean pytest/mypy/Ruff, and README setup for Claude, Cursor, and Antigravity.
    - a web Studio layout, developer hub, visible SHA-256/canvas integrity proof, direct intent routing, and strict C2PA remote-manifest opt-out.
 2. This work order records a first audit. Reproduce its findings, do not defer to them.
 3. Historical evidence is context, not current proof:
-   - `/home/wess/snitch/docs/work-orders/audit-2026-08-25/evidence/`
-   - `/home/wess/3d3d-site/docs/HANDOFF-2026-08-27-SNITCH-COMPLETE.md`
-   - `/home/wess/3d3d-site/docs/HANDOFF-2026-08-25-SNITCH-TOOLS.md`
+   - `~/snitch/docs/work-orders/audit-2026-08-25/evidence/`
+   - `~/3d3d-site/docs/HANDOFF-2026-08-27-SNITCH-COMPLETE.md`
+   - `~/3d3d-site/docs/HANDOFF-2026-08-25-SNITCH-TOOLS.md`
 
 ## Required state and project-rule checks
 
 Before code inspection, read in full:
 
-- `/home/wess/3d3d-site/AGENTS.md`
-- `/home/wess/3d3d-site/CLAUDE.md`
+- `~/3d3d-site/AGENTS.md`
+- `~/3d3d-site/CLAUDE.md`
 - this work order
 - Gemini's proposal
 
 Then record:
 
 ~~~bash
-git -C /home/wess/snitch status --short --branch
-git -C /home/wess/3d3d-site status --short --branch
-git -C /home/wess/snitch remote -v
-git -C /home/wess/3d3d-site remote -v
+git -C ~/snitch status --short --branch
+git -C ~/3d3d-site status --short --branch
+git -C ~/snitch remote -v
+git -C ~/3d3d-site remote -v
 ~~~
 
 State observed on 2026-08-29 before this work order was written:
 
-- `/home/wess/snitch`: `main...origin/main`, containing Gemini's untracked proposal only.
-- `/home/wess/3d3d-site`: clean `codex/round-4` checkout.
+- `~/snitch`: `main...origin/main`, containing Gemini's untracked proposal only.
+- `~/3d3d-site`: clean `codex/round-4` checkout.
 - Both remotes are `https://github.com/3d3dcanada/<repo>.git`.
 
-The site rules are binding: no unapproved redesign, invented claim, dark generic dashboard, em dash, or hidden data transfer. UI claims require visible verification in Ken's Brave through `claude-in-chrome`, never Playwright. Work the current site board in order. The current Panel was deliberately changed into a one-panel application after Ken rejected a stacked page of separate tools. A Studio Workstation must be reconciled with that decision and preserve the one-file workflow; this audit is not permission to decide the design.
+The site rules are binding: no unapproved redesign, invented claim, dark generic dashboard, em dash, or hidden data transfer. UI claims require visible verification in the owner's Brave through `claude-in-chrome`, never Playwright. Work the current site board in order. The current Panel was deliberately changed into a one-panel application after the owner rejected a stacked page of separate tools. A Studio Workstation must be reconciled with that decision and preserve the one-file workflow; this audit is not permission to decide the design.
 
 ## What is actually present
 
-### Python package: `/home/wess/snitch`
+### Python package: `~/snitch`
 
 - `snitch/mcp.py` is absent.
 - `tests/test_mcp.py` is absent.
@@ -63,7 +63,7 @@ The site rules are binding: no unapproved redesign, invented claim, dark generic
 - `core.write_credit()` uses ExifTool and mutates the given file. An MCP adapter must never call it in place without safe, explicit output handling.
 - There are 53 explicit `def test_` functions before pytest parameter expansion. That is not current passing-test evidence.
 
-### Web app: `/home/wess/3d3d-site`
+### Web app: `~/3d3d-site`
 
 - `app/snitch/Panel.tsx` is a photo/text chooser containing existing Inspector, Sanitizer, Credit/stamp, Document analyzer, and Text scanner steps. It is not the proposed five-workspace Studio and has no developer hub.
 - No SNITCH source uses `crypto.subtle.digest("SHA-256", ...)`. Scrub displays “pixels untouched, nothing re-compressed” but does not calculate or show a per-output canvas/pixel SHA-256 at runtime.
@@ -116,9 +116,9 @@ Repeat these with an isolated environment. The first audit observed:
 
 | Command | Observed outcome |
 | --- | --- |
-| `npm run typecheck` in `/home/wess/3d3d-site` | Exit 0. Wrangler emitted `envFile` deprecation and Node emitted `punycode` deprecation warnings. |
-| `npm run build` in `/home/wess/3d3d-site` | Exit 0. Checkout stayed clean. Vite warned about chunks above 500 kB. The C2PA client chunk was 338.90 kB minified and 117.42 kB gzip. |
-| `mypy snitch` in `/home/wess/snitch` | Exit 1: `snitch/core.py:277: error: Skipping analyzing "PIL": module is installed, but missing library stubs or py.typed marker [import-untyped]`; one error in one file. |
+| `npm run typecheck` in `~/3d3d-site` | Exit 0. Wrangler emitted `envFile` deprecation and Node emitted `punycode` deprecation warnings. |
+| `npm run build` in `~/3d3d-site` | Exit 0. Checkout stayed clean. Vite warned about chunks above 500 kB. The C2PA client chunk was 338.90 kB minified and 117.42 kB gzip. |
+| `mypy snitch` in `~/snitch` | Exit 1: `snitch/core.py:277: error: Skipping analyzing "PIL": module is installed, but missing library stubs or py.typed marker [import-untyped]`; one error in one file. |
 | `python -m pytest -v` | Did not run: `python: command not found`. |
 | `ruff check snitch` | Did not run: `ruff: command not found`. |
 | `python3 -m pytest -v` | Did not run: `/usr/bin/python3: No module named pytest`. |
@@ -135,7 +135,7 @@ Use a disposable venv under `/tmp`, install `-e '.[dev]'`, then run pytest, Ruff
 3. Build the temporary Python environment and record Python version, resolved dependency versions, ExifTool, and c2patool. If you suggest `types-Pillow`, distinguish an actual packaging fix from merely suppressing mypy.
 4. Exercise real safe fixtures: JPEG/PNG carrying EXIF/GPS, IPTC/XMP, C2PA if tools permit, Unicode metadata, option-like filename, malformed file, output collision, and symlink. Verify source preservation and no partial artifacts after failure.
 5. Inspect C2PA source, its installed API types, worker/WASM assets, object URL cleanup, and SDK disposal. Prove the current route/component behavior rather than inferring it from route names.
-6. In Ken's Brave only, use real files through Inspector, Scrub, Credit, Documents, and Text Scanner at 390px and desktop. Capture Network. Separate static assets, consent-region lookup, analytics/feedback, C2PA resources, and any remote-manifest request. Do not use a GPC-blocked session as proof of zero transfer.
+6. In the owner's Brave only, use real files through Inspector, Scrub, Credit, Documents, and Text Scanner at 390px and desktop. Capture Network. Separate static assets, consent-region lookup, analytics/feedback, C2PA resources, and any remote-manifest request. Do not use a GPC-blocked session as proof of zero transfer.
 7. Test `/remove-exif-online`, `/add-copyright-to-photo`, and `/pdf-metadata-remover` directly. Record redirect/component, active tool state, file behavior, and whether Panel is used.
 8. Check GitHub releases before proposing release download buttons. Do not create a fake download control if no release exists. Verify every host-specific MCP configuration from current official host documentation; never invent an Antigravity schema.
 9. Classify P0 correctness/privacy, P1 packaging/support, P2 UX/design, and evidence gaps. End with exactly one focused next work order.
@@ -164,7 +164,7 @@ Do not perform this section without fresh implementation authorization and an ex
 
 ## Required Claude audit deliverable
 
-Save `/home/wess/snitch/docs/AUDIT-CLAUDE-SNITCH-YYYY-MM-DD.md` containing:
+Save `~/snitch/docs/AUDIT-CLAUDE-SNITCH-YYYY-MM-DD.md` containing:
 
 1. executive verdict: ready, conditionally ready, or not ready;
 2. exact states and instruction files read;

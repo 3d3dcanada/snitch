@@ -8,7 +8,7 @@ Run on 2026-08-25 from commit `2f774b8` on branch
 
 ```text
 $ python3 -m venv .../venv
-$ .../venv/bin/python -m pip install /home/wess/snitch
+$ .../venv/bin/python -m pip install ~/snitch
 Successfully built snitch-tools
 Successfully installed Pillow-12.3.0 snitch-tools-0.1.0
 $ exiftool -ver
@@ -30,7 +30,7 @@ exit=1
 - RGB, RGBA, palette/transparency, and ImageMagick-confirmed interlaced PNGs.
 - Pillow-generated WebP and TIFF.
 - Real HEIC sample found locally at
-  `/home/wess/go/pkg/mod/github.com/wailsapp/mimetype@v1.4.1/testdata/heic.single.heic`.
+  `~/go/pkg/mod/github.com/wailsapp/mimetype@v1.4.1/testdata/heic.single.heic`.
 - Zero-byte JPEG, UTF-8 text renamed `.jpg`, symlink, locked directory/read-only JPEG, spaces and
   Unicode in paths, and a generated 10000x10000 (100 MP) JPEG.
 

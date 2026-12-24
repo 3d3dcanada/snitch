@@ -3,7 +3,7 @@
 **Date:** 2026-08-29
 **Auditor:** Claude (Opus 5), second independent pass after Gemini and Codex
 **Mode:** Audit only. No implementation file was edited, nothing was committed, pushed, deployed or published.
-**Scope:** the Python package at `/home/wess/snitch` and the SNITCH web app in `/home/wess/3d3d-site`, against Gemini's proposal in `docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md` and the work order in `docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md`.
+**Scope:** the Python package at `~/snitch` and the SNITCH web app in `~/3d3d-site`, against Gemini's proposal in `docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md` and the work order in `docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md`.
 
 ---
 
@@ -11,7 +11,7 @@
 
 **Python package: CONDITIONALLY READY.** Every quality gate passes in a clean environment, the adversarial fixture matrix passes, and the C2PA handling is more honest than either prior document claimed. Two truth defects block publication, and one packaging defect makes the declared dependency floor unsound. Gemini's MCP package is entirely absent, and one of its five tools has no Python implementation to adapt.
 
-**Web app: NOT AUDITABLE TO COMPLETION THIS PASS, AND NOT READY FOR GEMINI'S PACKAGE.** Another agent session held `/home/wess/3d3d-site` under live modification throughout this audit, confirmed by the user. I did not build, typecheck, or write in that repo. Source and live-site evidence is recorded below and is sound as of the timestamps given. Gemini's Studio proposal contradicts a standing design decision, and two of its three "audit hardening" items are already satisfied.
+**Web app: NOT AUDITABLE TO COMPLETION THIS PASS, AND NOT READY FOR GEMINI'S PACKAGE.** Another agent session held `~/3d3d-site` under live modification throughout this audit, confirmed by the user. I did not build, typecheck, or write in that repo. Source and live-site evidence is recorded below and is sound as of the timestamps given. Gemini's Studio proposal contradicts a standing design decision, and two of its three "audit hardening" items are already satisfied.
 
 **The single most important correction in this report:** the first audit's only hard failure, `mypy` erroring on Pillow, is an environment artifact and not a code defect. It is disproved below. Acting on it with `types-Pillow` would suppress a symptom that does not exist.
 
@@ -21,20 +21,20 @@
 
 Read in full before code inspection:
 
-- `/home/wess/3d3d-site/AGENTS.md` and `/home/wess/3d3d-site/CLAUDE.md`
-- `/home/wess/snitch/docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md` (Codex work order)
-- `/home/wess/snitch/docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md` (Gemini proposal)
-- `/home/wess/snitch/README.md`, `pyproject.toml`, `snitch/cli.py`, `snitch/core.py`, `snitch/sign.py`, `snitch/survival.py`
+- `~/3d3d-site/AGENTS.md` and `~/3d3d-site/CLAUDE.md`
+- `~/snitch/docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md` (Codex work order)
+- `~/snitch/docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md` (Gemini proposal)
+- `~/snitch/README.md`, `pyproject.toml`, `snitch/cli.py`, `snitch/core.py`, `snitch/sign.py`, `snitch/survival.py`
 
 ### Repository state, observed 2026-08-29 23:39
 
 ```
-$ git -C /home/wess/snitch status --short --branch
+$ git -C ~/snitch status --short --branch
 ## main...origin/main
 ?? docs/EXTERNAL-INPUT-VERIFICATION-AND-HANDOFF.md
 ?? docs/HANDOFF-CLAUDE-SNITCH-AUDIT-2026-08-29.md
 
-$ git -C /home/wess/snitch remote -v
+$ git -C ~/snitch remote -v
 origin	https://github.com/3d3dcanada/snitch.git (fetch/push)
 
 $ git rev-parse HEAD origin/main
@@ -42,9 +42,9 @@ b773c5affe306f5afc8bc85ed444279ad6265e55
 b773c5affe306f5afc8bc85ed444279ad6265e55
 ```
 
-`/home/wess/snitch` matches the work order's recorded state exactly, and local `HEAD` equals `origin/main`, so what is published on GitHub is exactly what was audited.
+`~/snitch` matches the work order's recorded state exactly, and local `HEAD` equals `origin/main`, so what is published on GitHub is exactly what was audited.
 
-### `/home/wess/3d3d-site` did NOT match the recorded state
+### `~/3d3d-site` did NOT match the recorded state
 
 The work order recorded "a clean `codex/round-4` checkout". It was not clean, and it changed while I looked at it:
 
@@ -57,18 +57,18 @@ Cause confirmed by process table and by the user: another agent session owns tha
 
 ```
 $ ps -eo pid,etime,cmd | grep -E 'vite|wrangler|react-router'
-1390530   04:01  npm exec wrangler dev --port 8833 --local     (cwd /home/wess/3d3d-site)
-1384031   08:13  tsserver.js  (/home/wess/3d3d-site)
+1390530   04:01  npm exec wrangler dev --port 8833 --local     (cwd ~/3d3d-site)
+1384031   08:13  tsserver.js  (~/3d3d-site)
 ```
 
-**Deliberate abstention.** I did not run `npm run typecheck` or `npm run build` in `/home/wess/3d3d-site`. `prebuild` runs `content-dates.mjs`, `image-variants.mjs` and `image-sizes.mjs`, which write generated files into a checkout another session is actively editing. The prior audit's "Exit 0" build result was obtained against a clean tree and is not reproducible against this one. This is recorded as an evidence gap in section 8, not as a pass or a fail.
+**Deliberate abstention.** I did not run `npm run typecheck` or `npm run build` in `~/3d3d-site`. `prebuild` runs `content-dates.mjs`, `image-variants.mjs` and `image-sizes.mjs`, which write generated files into a checkout another session is actively editing. The prior audit's "Exit 0" build result was obtained against a clean tree and is not reproducible against this one. This is recorded as an evidence gap in section 8, not as a pass or a fail.
 
 ### Environment actually used for the Python gates
 
 A disposable venv, built fresh, as the work order directs:
 
 ```
-$ python3 -m venv snitch-venv && ./snitch-venv/bin/pip install -e '/home/wess/snitch[dev]'
+$ python3 -m venv snitch-venv && ./snitch-venv/bin/pip install -e '~/snitch[dev]'
 Successfully installed Pillow-12.3.0 build-1.6.0 mypy-1.20.2 pytest-9.1.1 ruff-0.16.5
                       twine-7.0.0 snitch-tools-0.1.0 ... (exit 0)
 python 3.12.3 · Pillow 12.3.0
@@ -78,7 +78,7 @@ External tools, actual availability on this machine:
 
 ```
 $ which exiftool  -> /usr/bin/exiftool           $ exiftool -ver      -> 12.76
-$ which c2patool  -> /home/wess/.cargo/bin/c2patool   $ c2patool --version -> c2patool 0.27.15
+$ which c2patool  -> ~/.cargo/bin/c2patool   $ c2patool --version -> c2patool 0.27.15
 ```
 
 Both are present. Every C2PA result below is a real validation, not a simulated one.
@@ -137,7 +137,7 @@ Historical docs and commit messages were not accepted as implementation evidence
 
 | Request | State | Evidence |
 | --- | --- | --- |
-| Five-workspace Studio with switcher | **CONTRADICTED by a standing decision** | `app/snitch/Panel.tsx:6` header reads "SNITCH · THE ONE-PANEL APP." Its only state is `type Mode = "photo" \| "text"` and `type Step = "read" \| "clean" \| "credit"` (`Panel.tsx:57-58`). `Panel.tsx:29-31` records Ken rejecting the alternative. See P2-2. |
+| Five-workspace Studio with switcher | **CONTRADICTED by a standing decision** | `app/snitch/Panel.tsx:6` header reads "SNITCH · THE ONE-PANEL APP." Its only state is `type Mode = "photo" \| "text"` and `type Step = "read" \| "clean" \| "credit"` (`Panel.tsx:57-58`). `Panel.tsx:29-31` records the owner rejecting the alternative. See P2-2. |
 | Real-time visual hash / canvas integrity proof | **ABSENT** | `grep -rn "subtle.digest"` over the whole repo excluding `node_modules` returns **zero hits**. The only SHA-256 in the app is HMAC for lead links (`app/lib/lead-links.server.ts:22`) and Helcim webhooks (`app/lib/helcim.ts:105`). See P1-2. |
 | GitHub badge and release download links | **ABSENT, and cannot be built truthfully** | `grep -rn "github.com/3d3dcanada/snitch" app/ public/ workers/` -> zero hits. `GET /repos/3d3dcanada/snitch/releases` -> `[]`. `GET .../tags` -> `[]`. **There are no releases and no tags.** Building a download control would fabricate one. See P0-2. |
 | One-click `pip install snitch-tools` copy | **ABSENT, and would publish a false claim** | `grep -rn "pip install" app/ public/ workers/` -> zero hits. Shipping it would put a command that 404s on the public site. See P0-1. |
@@ -190,8 +190,8 @@ version 2.1.1 · requires_python >=3.10
 **P2-1 · `snitch mcp` would break the package's own stated design law.**
 `snitch/cli.py:7-9` states there is deliberately no umbrella command with subcommands hidden underneath. `snitch-mcp` as a separate console script is compatible with that law. `snitch mcp` is not. Recommend `snitch-mcp` only.
 
-**P2-2 · The Studio proposal reopens a decision Ken already made.**
-`Panel.tsx:6` is titled "THE ONE-PANEL APP", and the one-panel form was adopted after Ken rejected a stacked page of separate tools. `docs/HANDOFF-2026-08-26-SNITCH-AND-NEXT.md:168-170` adds a binding constraint: the standalone tools must keep their own file picker, because nine intent pages rely on it, and "Do not remove that fallback." A five-workspace Studio is a redesign, not a hardening item. It needs Ken, not an agent.
+**P2-2 · The Studio proposal reopens a decision the owner already made.**
+`Panel.tsx:6` is titled "THE ONE-PANEL APP", and the one-panel form was adopted after the owner rejected a stacked page of separate tools. `docs/HANDOFF-2026-08-26-SNITCH-AND-NEXT.md:168-170` adds a binding constraint: the standalone tools must keep their own file picker, because nine intent pages rely on it, and "Do not remove that fallback." A five-workspace Studio is a redesign, not a hardening item. It needs the owner, not an agent.
 
 **P2-3 · The CLI knows the image was altered and does not say so.**
 On a tampered signed file the CLI prints `C2PA Content Credential  [Invalid]` and nothing more specific, while the structured data it already holds says exactly why:
@@ -205,7 +205,7 @@ On a tampered signed file the CLI prints `C2PA Content Credential  [Invalid]` an
 
 ## 6 · Privacy, C2PA, routing and integrity findings from live observation
 
-### Live browser evidence, Ken's Brave via claude-in-chrome, 2026-08-29
+### Live browser evidence, the owner's Brave via claude-in-chrome, 2026-08-29
 
 `https://3d3d.ca/snitch` rendered correctly and matches source: one-panel app, Photo and Text chooser, hero `FREE · NO ACCOUNT · NOTHING IS UPLOADED`, H1 "Your files are telling on you".
 
@@ -245,7 +245,7 @@ This is deliberate and documented. `app/lib/analytics.ts:338-341` gates the pixe
 
 The `track()` path, which carries the `snitch_tool` events, is correctly gated: `browserSaysNo()` at `analytics.ts:142-147` checks `doNotTrack` and `globalPrivacyControl`, and `consentAllows()` at `:156-162` holds events until the edge reports a region. The event contract at `analytics.ts:47-56` is explicit that a SNITCH event may carry only counts and outcomes, never "a filename, size, hash, dimension, coordinate, EXIF value, or anything typed into a credit or marker field". I read all 20 `snitch_tool` call sites and every payload obeys it.
 
-So the product promise is intact: **no file data leaves the browser.** But the page invites scrutiny, the source comment says so in as many words, and a privacy-minded reader watching the network tab with GPC on will see an off-site request they cannot suppress. Given that Reddit and r/privacy are on the distribution plan, this is the most attackable surface SNITCH has. It is a measurement decision for Ken, not a bug.
+So the product promise is intact: **no file data leaves the browser.** But the page invites scrutiny, the source comment says so in as many words, and a privacy-minded reader watching the network tab with GPC on will see an off-site request they cannot suppress. Given that Reddit and r/privacy are on the distribution plan, this is the most attackable surface SNITCH has. It is a measurement decision for the owner, not a bug.
 
 **LIVE-3 · Feedback transmits visitor free text through the analytics path.**
 `app/snitch/Feedback.tsx:25-29` sends `{ tool, answer, note: note.trim().slice(0, 240) }` where `note` is typed by the visitor. It uses the gated `track()` path and the UI promises, truthfully, "This sends nothing about your file. Not its name, contents, metadata, hash or location." The promise is about the file and it is kept. Worth knowing that free text does traverse the same worker.
@@ -329,18 +329,18 @@ No partial artifacts were left behind after any failure.
 
 ## 8 · Evidence gaps, stated plainly
 
-1. **`npm run typecheck` and `npm run build` in `/home/wess/3d3d-site` were not run this pass**, by deliberate abstention: another agent session owns that checkout. Section 2 gives the reasoning. All web findings above are source proof plus live-site proof, never build proof.
+1. **`npm run typecheck` and `npm run build` in `~/3d3d-site` were not run this pass**, by deliberate abstention: another agent session owns that checkout. Section 2 gives the reasoning. All web findings above are source proof plus live-site proof, never build proof.
 2. **No file was pushed through the live web tools.** Inspector, Scrub, Credit, Documents and Text Scanner were not exercised with a real file in the browser, so the C2PA remote-manifest opt-out is proved from source and from the fact that no C2PA asset loads on page view, and **not** from an observed waterfall during an actual inspect. That test requires driving a file through the live tool, which would have meant working over another agent's live deploy.
 3. **No 390px pass.** `AGENTS.md:90-91` requires both viewports for any UI claim. I make no UI-quality claim here, only behavioural ones.
 4. **No platform round-trip testing.** Every row of the survival table is still, correctly, marked unverified inference. `snitch/survival.py:6` says so itself, and `RESEARCHED = "2026-08-25"` dates it.
 5. **The `mcp` SDK was never installed or run**, so no MCP client session, tool schema, or stdout-purity claim exists in either direction.
-6. **Method note.** `AGENTS.md:184` reads "One focused effort, no subagent fan-out, ever." I used one read-only Explore agent to gather file-and-line evidence in `/home/wess/3d3d-site`. It edited nothing. Recording it because the rule exists and I want the deviation on the page rather than buried.
+6. **Method note.** `AGENTS.md:184` reads "One focused effort, no subagent fan-out, ever." I used one read-only Explore agent to gather file-and-line evidence in `~/3d3d-site`. It edited nothing. Recording it because the rule exists and I want the deviation on the page rather than buried.
 
 ---
 
 ## 9 · Owner decisions required before any implementation
 
-Nothing in section 10 can start until these are answered. They are Ken's, not an agent's.
+Nothing in section 10 can start until these are answered. They are the owner's, not an agent's.
 
 1. **Python floor.** The official `mcp` SDK is 2.1.1 and requires `>=3.10`. SNITCH declares `>=3.9`. Choose: (a) raise SNITCH to 3.10+ and make MCP a first-class part of the package, (b) keep 3.9 and defer MCP entirely, or (c) ship MCP as a separately installed 3.10+ extra. Do not pin a stale SDK to keep 3.9.
 2. **`snitch_clean_text`.** Port `text.ts` to Python with the full script-safety test matrix, which is real work in its own right, or drop it from the MCP surface. See P0-3.
@@ -356,7 +356,7 @@ Per the work order's instruction to end with exactly one, and per the standing m
 
 ### WO-S01 · Tell the truth about install, and report what PNG chunks are saying
 
-**Why this one.** It is entirely inside `/home/wess/snitch`, which is clean, idle and owned by no other session. It touches no design decision, needs no Python floor answer, and does not go near `/home/wess/3d3d-site` while another agent holds it. It closes the two findings that are actively misleading real users right now.
+**Why this one.** It is entirely inside `~/snitch`, which is clean, idle and owned by no other session. It touches no design decision, needs no Python floor answer, and does not go near `~/3d3d-site` while another agent holds it. It closes the two findings that are actively misleading real users right now.
 
 **Scope, and nothing beyond it:**
 
@@ -371,9 +371,9 @@ Per the work order's instruction to end with exactly one, and per the standing m
 - `pytest -q`, `ruff check snitch tests`, `mypy snitch`, `python -m build` and `twine check dist/*` all pass **in a fresh venv built with `pip install -e '.[dev]'`**, never against system site-packages. Paste the real output.
 - A wheel built from the change, installed clean, and the four behaviours exercised through the installed console scripts, with output pasted.
 - Confirm `no-comment` still strips those chunks and still reports `pixels byte-identical`, so the new reporting has not disturbed the strip path.
-- The repository is left uncommitted unless Ken says otherwise. No push, no publish, no PyPI upload without a separate explicit yes.
+- The repository is left uncommitted unless the owner says otherwise. No push, no publish, no PyPI upload without a separate explicit yes.
 
-**Out of scope, stated so it is not quietly picked up:** any MCP file, any `pyproject.toml` script entry, any Python version change, any text-cleaning code, and anything at all inside `/home/wess/3d3d-site`.
+**Out of scope, stated so it is not quietly picked up:** any MCP file, any `pyproject.toml` script entry, any Python version change, any text-cleaning code, and anything at all inside `~/3d3d-site`.
 
 The rest of the route to finished is laid out in `docs/work-orders/BOARD-SNITCH-FINISH-2026-08-29.md`. Nothing on that board past WO-S01 may start before section 9 is answered.
 
