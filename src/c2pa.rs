@@ -16,7 +16,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::exif::{Metadata, which};
+use crate::exif::{Metadata, home, program, which};
 
 /// What is known about a credential. These are five distinct answers and the fifth is the one
 /// most tools get wrong.
@@ -64,12 +64,7 @@ pub fn resolve_tool(explicit: Option<&str>) -> Option<PathBuf> {
     if let Some(found) = which("c2patool") {
         return Some(found);
     }
-    let cargo = home()?.join(".cargo/bin/c2patool");
-    cargo.is_file().then_some(cargo)
-}
-
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+    program(&home()?.join(".cargo").join("bin").join("c2patool"))
 }
 
 pub fn available() -> bool {
@@ -85,7 +80,7 @@ pub fn read_report(path: &Path, tool: Option<&str>) -> Report {
             error: "c2patool is not installed".into(),
         };
     };
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let path = crate::exif::full_path(path).unwrap_or_else(|_| path.to_path_buf());
     let out = match Command::new(&tool).arg(&path).output() {
         Ok(out) => out,
         Err(e) => {

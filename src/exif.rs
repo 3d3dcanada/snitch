@@ -7,7 +7,7 @@
 //! misses fields. The cost is one process per call and a stated dependency.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Map, Value};
@@ -19,17 +19,50 @@ pub fn have(tool: &str) -> bool {
 }
 
 /// `which`, without a crate. PATH lookup is a dozen lines and the alternative is a dependency.
-pub fn which(tool: &str) -> Option<std::path::PathBuf> {
-    if tool.contains('/') {
-        let direct = std::path::PathBuf::from(tool);
-        return direct.is_file().then_some(direct);
+pub fn which(tool: &str) -> Option<PathBuf> {
+    let direct = Path::new(tool);
+    if direct.components().count() > 1 {
+        return program(direct);
     }
-    std::env::var_os("PATH")?
-        .to_str()?
-        .split(':')
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| std::path::Path::new(dir).join(tool))
-        .find(|candidate| candidate.is_file())
+    // Windows separates with a semicolon, because its paths have a colon in them.
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .find_map(|dir| program(&dir.join(tool)))
+}
+
+/// A program at this path. On Windows its file is called NAME.exe.
+pub fn program(path: &Path) -> Option<PathBuf> {
+    if cfg!(windows) && path.extension().is_none() {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(std::env::consts::EXE_SUFFIX);
+        if Path::new(&name).is_file() {
+            return Some(name.into());
+        }
+    }
+    path.is_file().then(|| path.to_path_buf())
+}
+
+/// The user's own folder. Windows names it differently.
+pub fn home() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .find_map(std::env::var_os)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+/// The full path of a file, in the form other programs understand. Windows would rather give the
+/// `\\\\?\\` form, which ExifTool cannot open.
+pub fn full_path(path: &Path) -> std::io::Result<PathBuf> {
+    let full = path.canonicalize()?;
+    if cfg!(windows) {
+        if let Some(plain) = full.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            if !plain.starts_with("UNC") {
+                return Ok(plain.into());
+            }
+        }
+    }
+    Ok(full)
 }
 
 pub fn require(tool: &str, why: &str) -> Result<(), String> {
@@ -61,9 +94,7 @@ pub fn require(tool: &str, why: &str) -> Result<(), String> {
 /// same input. Bounding it would mean not asking ExifTool for everything, which changes what the
 /// tool can report, so it is documented here rather than quietly traded away.
 pub fn read_metadata(path: &Path) -> Result<Metadata, String> {
-    let path = path
-        .canonicalize()
-        .map_err(|_| "not a regular file".to_string())?;
+    let path = full_path(path).map_err(|_| "not a regular file".to_string())?;
     if !path.is_file() {
         return Err("not a regular file".into());
     }
@@ -365,4 +396,23 @@ pub fn first_value(meta: &Metadata, keys: &[&str]) -> Option<Value> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_is_found_by_the_rules_of_the_system() {
+        let dir = std::env::temp_dir().join(format!("snitch-which-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // On Windows this is sample-tool.exe, and `which` is still asked for "sample-tool".
+        let file = dir.join(format!("sample-tool{}", std::env::consts::EXE_SUFFIX));
+        std::fs::write(&file, b"").unwrap();
+        assert_eq!(program(&dir.join("sample-tool")), Some(file.clone()));
+        assert_eq!(program(&dir.join("other-tool")), None);
+        assert_eq!(which(dir.join("sample-tool").to_str().unwrap()), Some(file));
+        assert_eq!(which("snitch-no-such-tool"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
