@@ -362,7 +362,7 @@ View raw config.
 | Whole dependency tree, on Linux | 45 crates |
 | `async` / `tokio` anywhere in the tree | **0** |
 | All four binaries, Linux | **5.8 MB** |
-| `snitch-mcp` resident, idle | **2.6 MB** |
+| `snitch-mcp` resident, idle | **2.3 MB** |
 
 There is no async runtime, no web framework and no CLI framework. The reader and the cleaner are two
 separate halves, so that a mistake in one is caught by the other. Two obvious dependencies were

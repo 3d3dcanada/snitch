@@ -1,0 +1,4 @@
+# Git on Windows changes line endings when it checks files out. These have to stay as they are.
+tests/samples/* -text
+examples/pre-commit text eol=lf
+*.sh text eol=lf
