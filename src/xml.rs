@@ -100,7 +100,10 @@ impl Tokens<'_> {
             self.at = self.until("?>", start + 2)?;
             return Ok(Token::Pi(start..self.at));
         }
-        if rest.starts_with(b"<!") {
+        if rest
+            .get(..9)
+            .is_some_and(|r| r.eq_ignore_ascii_case(b"<!DOCTYPE"))
+        {
             // A DOCTYPE, with an internal subset in square brackets when there is one.
             let close = self.until(">", start + 2)?;
             let bracket = self.src[start..close].find('[');
@@ -383,6 +386,88 @@ pub fn fields(src: &str, limit: usize) -> Result<(Vec<Field>, bool), String> {
     Ok((out, true))
 }
 
+/// Is this first line of an XML file only what every such file says?
+pub fn plain_declaration(text: &str) -> bool {
+    text.strip_prefix("<?xml")
+        .and_then(|t| t.strip_suffix("?>"))
+        .is_some_and(|t| {
+            t.split_whitespace().all(|w| {
+                let known = ["version=", "encoding=", "standalone="];
+                w.len() <= 32 && known.iter().any(|k| w.starts_with(k))
+            })
+        })
+}
+
+/// A DOCTYPE, taken apart. It can hold comments and texts, and nobody thinks of looking there.
+#[derive(Debug, Default, PartialEq)]
+pub struct Doctype<'a> {
+    pub name: &'a str,
+    /// The address of the public rules, when it is one of the W3C.
+    pub public: &'a str,
+    /// Short names for the addresses of common formats, which the drawing uses further down.
+    pub names: Vec<&'a str>,
+    /// Something else that the drawing may need.
+    pub other: bool,
+    /// Something else that it does not need: comments, and rules of somebody's own.
+    pub idle: bool,
+}
+
+pub fn doctype(text: &str) -> Doctype<'_> {
+    const COMMON: [&str; 4] = [
+        "http://www.w3.org/",
+        "http://ns.adobe.com/",
+        "http://purl.org/",
+        "http://creativecommons.org/",
+    ];
+    let mut out = Doctype::default();
+    let body = text.get(9..).unwrap_or_default().trim();
+    let body = body.strip_suffix('>').unwrap_or(body).trim_end();
+    let (head, inner) = match body.split_once('[') {
+        Some((head, inner)) => (head, inner.strip_suffix(']').unwrap_or(inner)),
+        None => (body, ""),
+    };
+    let head = head.trim();
+    out.name = head.split_whitespace().next().unwrap_or_default();
+    let public = head[out.name.len()..].trim();
+    let quoted: Vec<&str> = public.split('"').collect();
+    // PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"
+    let w3c = matches!(quoted[..], ["PUBLIC ", id, gap, address, ""]
+        if id.starts_with("-//W3C//DTD ") && id.len() < 60 && gap.trim().is_empty()
+            && address.starts_with("http://www.w3.org/") && address.len() < 90);
+    if w3c {
+        out.public = public;
+    } else if !public.is_empty() {
+        out.idle = true;
+    }
+    let mut rest = inner.trim_start();
+    while !rest.is_empty() {
+        let end = if rest.starts_with("<!--") {
+            out.idle = true;
+            rest.find("-->").map(|e| e + 3)
+        } else {
+            let end = rest.find('>').map(|e| e + 1);
+            let part = &rest[..end.unwrap_or(rest.len())];
+            let common = part
+                .strip_prefix("<!ENTITY")
+                .and_then(|p| p.split_once('"'))
+                .and_then(|(_, p)| p.split_once('"'))
+                .is_some_and(|(value, tail)| {
+                    tail.trim() == ">"
+                        && value.len() < 90
+                        && COMMON.iter().any(|c| value.starts_with(c))
+                });
+            if common {
+                out.names.push(part);
+            } else {
+                out.other = true;
+            }
+            end
+        };
+        rest = rest[end.unwrap_or(rest.len())..].trim_start();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,8 +495,37 @@ mod tests {
 
     #[test]
     fn broken_xml_is_an_error_and_never_a_guess() {
-        for bad in ["<a", "<a b=c>", "<a></b>", "<a>", "<!-- never", "<>", "</a"] {
+        for bad in [
+            "<a",
+            "<a b=c>",
+            "<a></b>",
+            "<a>",
+            "<!-- never",
+            "<!p- never -->",
+            "<>",
+            "</a",
+        ] {
             assert!(fields(bad, 100).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_doctype_is_taken_apart() {
+        let plain = "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/a.dtd\">";
+        let d = doctype(plain);
+        assert_eq!((d.name, d.idle, d.other), ("svg", false, false));
+        assert!(d.public.starts_with("PUBLIC"));
+        let d = doctype(
+            "<!DOCTYPE svg [ <!-- by me --> <!ENTITY ns \"http://www.w3.org/2000/svg\"> ]>",
+        );
+        assert_eq!((d.names.len(), d.idle, d.other), (1, true, false));
+        assert!(doctype("<!DOCTYPE svg [ <!ENTITY me \"Sample Person\"> ]>").other);
+        assert!(doctype("<!DOCTYPE svg PUBLIC \"-//Me//EN\" \"a\">").idle);
+        assert!(plain_declaration(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        ));
+        assert!(!plain_declaration(
+            "<?xml version=\"1.0\" by=\"Sample Person\"?>"
+        ));
     }
 }

@@ -25,6 +25,7 @@ mod iptc;
 mod jpeg;
 mod pdf;
 mod png;
+mod scan;
 mod stream;
 mod svg;
 mod sweep;
@@ -274,6 +275,8 @@ struct Ctx {
     sweeping: bool,
     /// Falls with every block, tag table and text chunk. At zero the rest is reported as unread.
     budget: usize,
+    /// How many blocks of JPEG pictures may still be followed.
+    blocks: usize,
 }
 
 impl Ctx {
@@ -285,6 +288,7 @@ impl Ctx {
             pictures: Vec::new(),
             sweeping: false,
             budget: START_BUDGET,
+            blocks: 500_000_000,
         }
     }
 

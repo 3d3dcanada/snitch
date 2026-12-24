@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::{Options, clean_at};
 use crate::bytes::{base64_decode, base64_encode};
-use crate::xml::{Spaces, Token, split_name, tokens};
+use crate::xml::{Spaces, Token, doctype, plain_declaration, split_name, tokens};
 
 /// What a browser draws.
 const DRAWN: [&str; 5] = [
@@ -82,11 +82,24 @@ pub(super) fn clean(data: &[u8], options: &Options, depth: u8) -> Result<Vec<u8>
                 out.push_str(&photos(&src[r], options, depth)?);
             }
             Token::Doctype(r) => {
-                spaces.define(&src[r.clone()]);
-                out.push_str(&src[r]);
+                let text = &src[r];
+                spaces.define(text);
+                let parts = doctype(text);
+                if parts.other || !parts.idle {
+                    out.push_str(text);
+                } else {
+                    out.push_str(&format!("<!DOCTYPE {}", parts.name));
+                    if !parts.public.is_empty() {
+                        out.push_str(&format!(" {}", parts.public));
+                    }
+                    if !parts.names.is_empty() {
+                        out.push_str(&format!(" [\n{}\n]", parts.names.join("\n")));
+                    }
+                    out.push('>');
+                }
             }
             Token::Pi(r)
-                if src[r.clone()].starts_with("<?xml ")
+                if plain_declaration(&src[r.clone()])
                     || src[r.clone()].starts_with("<?xml-stylesheet") =>
             {
                 out.push_str(&src[r]);

@@ -381,6 +381,15 @@ fn sort(
             }
             let aux = aux_name(data, item, props);
             let role = if id == primary {
+                // Without its size no program can show it, and the list of properties is broken.
+                if !item
+                    .props
+                    .iter()
+                    .filter_map(|i| props.get(*i))
+                    .any(|p| p.is(b"ispe"))
+                {
+                    return Err("the list of pictures in the file is damaged".into());
+                }
                 main = true;
                 Role::Main
             } else if from(b"thmb", id) {

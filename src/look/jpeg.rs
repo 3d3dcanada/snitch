@@ -2,6 +2,7 @@
 
 use sha2::{Digest, Sha256};
 
+use super::scan::Walk;
 use super::{Area, Ctx, Role, What, file, icc, iptc, ordinal, sweep, tiff, xmp};
 use crate::bytes::{all_zero, be16, be32, find, le16, le32, slice};
 
@@ -163,6 +164,7 @@ fn picture(
     let mut profile: Vec<(u8, &[u8])> = Vec::new();
     let mut scans = 0;
     let mut frame = false;
+    let mut walk = Walk::default();
     let mut at = start + 2;
     area.known(start, at);
     area.starts.insert(start);
@@ -218,7 +220,15 @@ fn picture(
                         "a picture table (marker {marker:02X}) is longer than it should be"
                     ));
                 }
-                frame |= matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC);
+                match marker {
+                    0xC4 => walk.table(body)?,
+                    0xDD => walk.every(body),
+                    0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
+                        walk.frame(marker, body)?;
+                        frame = true;
+                    }
+                    _ => {}
+                }
                 hash.update([marker]);
                 hash.update(body);
                 area.known(at, end);
@@ -232,6 +242,13 @@ fn picture(
         at = end;
         if marker == 0xDA {
             let stop = scan_end(data, at).ok_or("the picture data has no end")?;
+            if !walk.scan(body, &data[at..stop], &mut ctx.blocks)? {
+                ctx.note(
+                    "picture-data-not-read",
+                    "the picture is stored in a rare way (arithmetic or lossless JPEG), and what is \
+                     inside its compressed data was not checked",
+                );
+            }
             hash.update(&data[at..stop]);
             area.known(at, stop);
             scans += 1;

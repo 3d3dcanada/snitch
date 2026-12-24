@@ -4,7 +4,7 @@
 use sha2::{Digest, Sha256};
 
 use super::{Area, Ctx, Role, What, file, heif, path_in, stream, sweep, tidy, xmp};
-use crate::bytes::{all_zero, be16, be32, be64, fourcc, slice, until_nul};
+use crate::bytes::{all_zero, be16, be32, be64, fourcc, slice, tells_a_place, until_nul};
 use crate::kind::Kind;
 
 #[derive(Debug, Clone, Copy)]
@@ -438,11 +438,7 @@ fn track(ctx: &mut Ctx, area: &mut Area, trak: &Bx) -> Result<Track, String> {
                     return Err("more subtitles than SNITCH reads".into());
                 }
             }
-            let lower = words.to_ascii_lowercase();
-            if ["gps", "latitude", "longitude"]
-                .iter()
-                .any(|w| lower.contains(w))
-            {
+            if tells_a_place(words.as_bytes()) {
                 shown = false;
                 ctx.find(
                     What::Location,
