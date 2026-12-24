@@ -1,25 +1,11 @@
-//! PNG chunk surgery: what to keep, what to drop, and what the text chunks are saying.
-//!
-//! STRIPPING IS CHUNK FILTERING, NOT RE-ENCODING. A PNG is a signature followed by length-tagged
-//! chunks. Keeping the critical ones and the handful that affect display, and dropping everything
-//! else, leaves the compressed image data untouched, so the decoded pixels come out byte-identical.
-//! Re-encoding to "clear" metadata throws away nothing visible but costs time and risks a decoder
-//! disagreement, and this tool will not do it.
+//! PNG text chunks: what they say, and how a chunk is written. Taking them out is in `clean`.
 
-use std::fs;
 use std::io::Read;
 use std::path::Path;
 
 use flate2::read::ZlibDecoder;
 
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
-
-/// Ancillary chunks that change how the image looks. Everything else ancillary is metadata and
-/// goes, including `caBX` (C2PA), `eXIf`, `tEXt`, `zTXt` and `iTXt`.
-const DISPLAY_CHUNKS: [&[u8; 4]; 15] = [
-    b"PLTE", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"cICP", b"mDCv", b"cLLi", b"sBIT",
-    b"pHYs", b"bKGD", b"acTL", b"fcTL", b"fdAT",
-];
 
 const TEXT_CHUNKS: [&[u8; 4]; 3] = [b"tEXt", b"zTXt", b"iTXt"];
 
@@ -206,7 +192,7 @@ fn decode_text(ctype: &[u8; 4], payload: &[u8]) -> Option<(String, String, bool)
 /// so a damaged file still reports what could be recovered. `strip` stays strict, and is the one
 /// that refuses.
 pub fn read_text(path: &Path) -> Vec<TextChunk> {
-    let Ok(data) = fs::read(path) else {
+    let Ok(data) = crate::strip::read(path) else {
         return Vec::new();
     };
     if data.len() < 8 || data[..8] != SIGNATURE {
@@ -244,91 +230,4 @@ pub fn read_text(path: &Path) -> Vec<TextChunk> {
         }
     }
     found
-}
-
-/// Keep image and display chunks, drop private metadata including C2PA's caBX chunk.
-///
-/// Returns the number of bytes removed. `orientation` is an optional raw EXIF payload to reinsert
-/// as an `eXIf` chunk, so a rotation the viewer depends on survives the strip.
-pub fn strip(src: &Path, dst: &Path, orientation: Option<&[u8]>) -> Result<u64, String> {
-    let data = fs::read(src).map_err(|e| format!("{}: {e}", src.display()))?;
-    if data.len() < 8 || data[..8] != SIGNATURE {
-        return Err("not a PNG".into());
-    }
-    let orientation_chunk = orientation.map(|payload| {
-        // Pillow writes the segment with an "Exif\0\0" preamble that belongs to JPEG APP1, not to
-        // a PNG eXIf chunk, so it comes off here exactly as the Python did.
-        let body = payload.strip_prefix(b"Exif\x00\x00").unwrap_or(payload);
-        chunk(b"eXIf", body)
-    });
-
-    let mut out = Vec::with_capacity(data.len());
-    out.extend_from_slice(&SIGNATURE);
-    let mut i = 8usize;
-    let mut saw_header = false;
-    let mut saw_end = false;
-    let mut inserted_orientation = false;
-
-    while i < data.len() {
-        if i + 12 > data.len() {
-            return Err("truncated PNG chunk".into());
-        }
-        let length = be_u32(&data[i..i + 4]) as usize;
-        let ctype: [u8; 4] = data[i + 4..i + 8].try_into().expect("four bytes");
-        // Bounded rather than `length + 12`, to match read_text. `length` is a u32 out of the
-        // file: on a 64-bit usize that add cannot overflow, but on a 32-bit one it wraps to a
-        // small number in release, the length check below then passes, and the slice two lines
-        // further down panics. Nothing ships a 32-bit target today, and `cargo install` on an
-        // armv7 or i686 machine builds one.
-        let Some(total) = length.checked_add(12) else {
-            return Err("PNG chunk length is not a length".into());
-        };
-        if total > data.len() - i {
-            return Err("truncated PNG chunk payload".into());
-        }
-        let payload = &data[i + 8..i + 8 + length];
-        let expected = be_u32(&data[i + 8 + length..i + total]);
-        let mut crc_input = Vec::with_capacity(4 + length);
-        crc_input.extend_from_slice(&ctype);
-        crc_input.extend_from_slice(payload);
-        if expected != crc32(&crc_input) {
-            return Err(format!(
-                "bad PNG CRC in {} chunk",
-                String::from_utf8_lossy(&ctype)
-            ));
-        }
-        if !saw_header && &ctype != b"IHDR" {
-            return Err("PNG does not start with IHDR".into());
-        }
-        if &ctype == b"IHDR" {
-            if saw_header {
-                return Err("PNG has more than one IHDR chunk".into());
-            }
-            saw_header = true;
-        }
-        if &ctype == b"IDAT" && !inserted_orientation {
-            if let Some(ref oc) = orientation_chunk {
-                out.extend_from_slice(oc);
-                inserted_orientation = true;
-            }
-        }
-        // PNG says an uppercase first letter means the chunk is critical to decoding.
-        let is_critical = ctype[0].is_ascii_uppercase();
-        if is_critical || DISPLAY_CHUNKS.contains(&&ctype) {
-            out.extend_from_slice(&data[i..i + total]);
-        }
-        i += total;
-        if &ctype == b"IEND" {
-            saw_end = true;
-            break;
-        }
-    }
-    if !saw_header || !saw_end {
-        return Err("PNG is missing a required terminal chunk".into());
-    }
-    if i != data.len() {
-        return Err("PNG has data after IEND".into());
-    }
-    fs::write(dst, &out).map_err(|e| format!("{}: {e}", dst.display()))?;
-    Ok((data.len() - out.len()) as u64)
 }

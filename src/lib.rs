@@ -8,10 +8,14 @@
 //! no-comment  take metadata out
 //! ```
 //!
-//! STRIPPING IS SEGMENT SURGERY, NOT RE-ENCODING. Dropping JPEG APPn/COM markers and keeping only
-//! the required PNG chunks leaves the decoded pixels byte-identical, and `strip::pixels_identical`
-//! proves it per run rather than asserting it. Re-encoding to "clear" metadata throws away image
-//! quality for no reason, and this tool will not do it.
+//! CLEANING IS SURGERY, NOT RE-ENCODING. The compressed picture is copied byte for byte and the
+//! parts around it are written anew. Re-encoding to "clear" metadata throws away image quality for
+//! no reason, and this tool will not do it.
+//!
+//! THE ONE THAT CLEANS DOES NOT GET TO SAY IT IS CLEAN. `clean` takes things out and `look` reads
+//! the finished file, to the last byte. They are written separately and share only the smallest
+//! pieces, so a mistake in one is caught by the other. A file `look` cannot account for in full is
+//! never called clean.
 //!
 //! STAMPING DOES re-encode, because it has to: it changes pixels. That is stated at the call site
 //! and in the CLI output, because a user deserves to know which operation costs them quality.
@@ -19,11 +23,14 @@
 //! HOUSE STYLE. No async, no web framework, no CLI framework, seven direct dependencies, and the
 //! two obvious crates for C2PA and MCP were measured and refused. See Cargo.toml for the numbers.
 
+pub mod bytes;
 pub mod c2pa;
+pub mod clean;
 pub mod cli;
 pub mod exif;
 pub mod inspect;
-pub mod jpeg;
+pub mod kind;
+pub mod look;
 pub mod mcp;
 pub mod png;
 pub mod sign;
@@ -31,6 +38,7 @@ pub mod stamp;
 pub mod strip;
 pub mod survival;
 pub mod text;
+pub mod xml;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
