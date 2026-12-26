@@ -49,9 +49,9 @@ libc = "0.2"
 name = "snitch"
 path = "src/lib.rs"
 
-# Four binaries rather than one dispatching on argv[1], which is how ora-runtime does it. The
-# difference is deliberate: this tool's design law is that the name IS the interface, so `snitch`,
-# `no-comment` and `credit` have to be three real commands and not subcommands of one.
+# Four binaries rather than one dispatching on argv[1]. That is deliberate: this tool's design law
+# is that the name IS the interface, so `snitch`, `no-comment` and `credit` have to be three real
+# commands and not subcommands of one.
 [[bin]]
 name = "snitch"
 path = "src/bin/snitch.rs"
