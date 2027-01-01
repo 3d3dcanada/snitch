@@ -7,8 +7,9 @@
 //! misses fields. The cost is one process per call and a stated dependency.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Map, Value};
 
@@ -99,11 +100,7 @@ pub fn read_metadata(path: &Path) -> Result<Metadata, String> {
         return Err("not a regular file".into());
     }
     require("exiftool", "reading metadata needs it")?;
-    let out = Command::new("exiftool")
-        .args(["-j", "-G", "-n", "-a", "-u"])
-        .arg(&path)
-        .output()
-        .map_err(|e| format!("could not run exiftool: {e}"))?;
+    let out = run_exiftool(&["-j", "-G", "-n", "-a", "-u"], &[], &path)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if stdout.trim().is_empty() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -297,6 +294,40 @@ impl Credit {
     }
 }
 
+/// Run ExifTool with the fields on its input, one a line. On Windows a command line reaches it in
+/// the old code page, where "Ren\u{e9}e" can become "Ren?e"; what it reads from its input is UTF-8.
+fn run_exiftool(options: &[&str], fields: &[String], path: &Path) -> Result<Output, String> {
+    let failed = |e: std::io::Error| format!("could not run exiftool: {e}");
+    let mut lines = String::new();
+    for field in fields {
+        if field.contains(['\n', '\r']) {
+            let escaped = field.replace('\\', "\\\\").replace('\n', "\\n");
+            lines += &format!("#[CSTR]{}\n", escaped.replace('\r', "\\r"));
+        } else {
+            lines += &format!("{field}\n");
+        }
+    }
+    let mut command = Command::new("exiftool");
+    command.args(options).args(["-@", "-"]);
+    match path.to_str() {
+        Some(name) if cfg!(windows) => lines += &format!("-charset\nfilename=UTF8\n{name}\n"),
+        _ => _ = command.arg(path),
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    // Dropped after the write, which ends its input. It answers only after it has read all of it.
+    let wrote = child.stdin.take().unwrap().write_all(lines.as_bytes());
+    let out = child.wait_with_output().map_err(failed)?;
+    if out.status.success() {
+        wrote.map_err(failed)?; // when it gave up by itself, its own words say why
+    }
+    Ok(out)
+}
+
 /// Write credit into the file given. This MUTATES the target, so every caller that must not touch
 /// a user's input copies first and edits the copy.
 pub fn write_credit(path: &Path, credit: &Credit, drop_gps: bool) -> Result<(), String> {
@@ -305,12 +336,7 @@ pub fn write_credit(path: &Path, credit: &Credit, drop_gps: bool) -> Result<(), 
     if fields.is_empty() {
         return Err("nothing to write".into());
     }
-    let out = Command::new("exiftool")
-        .args(["-overwrite_original", "-q", "-P"])
-        .args(&fields)
-        .arg(path)
-        .output()
-        .map_err(|e| format!("could not run exiftool: {e}"))?;
+    let out = run_exiftool(&["-overwrite_original", "-q", "-P"], &fields, path)?;
     if out.status.success() {
         return Ok(());
     }

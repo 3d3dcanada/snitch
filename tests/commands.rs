@@ -239,6 +239,41 @@ fn credit_writes_the_fields_and_drops_location_by_default() {
 }
 
 #[test]
+fn credit_keeps_lines_and_slashes_and_a_file_name_with_an_accent() {
+    let name = "credit_keeps_lines_and_slashes_and_a_file_name_with_an_accent";
+    if skipping("exiftool", name) {
+        return;
+    }
+    let dir = TempDir::new("cmd-credit-lines");
+    let source = dir.path("caf\u{e9}.jpg");
+    plain_jpeg(&source, 40, 30);
+    let words = "First \u{e9}\n-XMP-dc:Creator=Somebody else\nC:\\new";
+    let out = run(
+        CREDIT,
+        &[
+            source.to_str().unwrap(),
+            "--creator",
+            "Ren\u{e9}e",
+            "--description",
+            words,
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let plain = dir.path("plain.jpg");
+    std::fs::rename(dir.path("caf\u{e9}-credited.jpg"), &plain).unwrap();
+    assert_eq!(read_tag(&plain, "-XMP-dc:Creator"), "Ren\u{e9}e");
+    let kept: String = read_tag(&plain, "-XMP-dc:Description")
+        .split_whitespace()
+        .collect();
+    assert!(
+        kept.starts_with("First\u{e9}")
+            && kept.contains("Somebodyelse")
+            && kept.ends_with("C:\\new"),
+        "{kept}"
+    );
+}
+
+#[test]
 fn credit_keeps_location_only_when_told_to() {
     if skipping("exiftool", "credit_keeps_location_only_when_told_to") {
         return;
